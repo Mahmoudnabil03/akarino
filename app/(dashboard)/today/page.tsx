@@ -1,0 +1,79 @@
+import Link from "next/link";
+import { ArrowLeft, CalendarDays, CircleAlert, ClipboardCheck, Clock3, Inbox, Plus, RefreshCw, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import { getAppState } from "@/server/db/repository";
+import { Badge } from "@/components/ui/badge";
+import { ChannelIcon } from "@/components/ui/channel-icon";
+import { PageHeader } from "@/components/ui/page-header";
+import { formatMoney, formatNumber, formatTime, intentLabels, providerLabels, relativeTime } from "@/lib/utils";
+import { ServerLocalized } from "@/components/i18n/server-localized";
+import { runWithLanguage } from "@/lib/i18n/server-language";
+import { getLanguage } from "@/lib/i18n/language";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "اليوم" };
+
+export default async function TodayPage() {
+  const state = await getAppState();
+  const pending = state.drafts.filter((draft) => draft.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const today = new Date().toDateString();
+  const appointments = state.appointments.filter((item) => new Date(item.start).toDateString() === today && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
+  const unread = state.conversations.reduce((sum, item) => sum + item.unread, 0);
+  const qualified = state.leads.filter((lead) => ["qualified", "viewing"].includes(lead.qualification));
+  const warnings = state.channels.filter((channel) => ["attention", "disconnected"].includes(channel.status) && channel.provider !== "tiktok");
+  const failures = state.drafts.filter((draft) => draft.status === "failed");
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "صباح الخير" : hour < 18 ? "مساء الخير" : "مساء الخير";
+
+  const language = await getLanguage();
+  return runWithLanguage(language, () => <ServerLocalized><div className="page">
+    <PageHeader title={`${greeting}، أحمد`} description={new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()) + " — هذه أولويات مكتبك الآن."} actions={<><Link href="/inbox?simulator=true" className="btn btn-secondary"><Plus size={17} />محادثة تجريبية</Link><Link href="/review" className="btn btn-primary"><ClipboardCheck size={17} />مراجعة الردود{pending.length > 0 && <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{formatNumber(pending.length)}</span>}</Link></>} />
+
+    {pending.length > 0 && <div className="mb-5 flex flex-col gap-3 border border-[#e6c993] bg-[#fbf2df] px-5 py-4 sm:flex-row sm:items-center"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#b77b27] text-white"><Clock3 size={18} /></span><div className="flex-1"><h3 className="text-[15px] text-[#684410]">قرارك مطلوب قبل إرسال أي رد</h3><p className="mt-0.5 text-sm text-[#815f2e]">أقدم مسودة تنتظر {relativeTime(pending[0].createdAt).replace("منذ ", "")}. راجع الوحدات المرتبطة والسياق قبل الاعتماد.</p></div><Link href={`/review?draft=${pending[0].id}`} className="btn btn-amber btn-sm">ابدأ بالأقدم<ArrowLeft size={15} /></Link></div>}
+
+    <section className="surface mb-6 grid grid-cols-2 lg:grid-cols-4" aria-label="ملخص العمل">
+      {[ 
+        { label: "بانتظار المراجعة", value: pending.length, note: "كل الردود تحت إشرافك", icon: ClipboardCheck, href: "/review", tone: "text-[#9a681f]" },
+        { label: "رسائل غير مقروءة", value: unread, note: `${state.conversations.filter((item) => item.unread > 0).length} محادثات مفتوحة`, icon: Inbox, href: "/inbox", tone: "text-[#247568]" },
+        { label: "معاينات اليوم", value: appointments.length, note: appointments[0] ? `التالية ${formatTime(appointments[0].start)}` : "لا مواعيد اليوم", icon: CalendarDays, href: "/calendar", tone: "text-[#3b647c]" },
+        { label: "عملاء مؤهلون", value: qualified.length, note: `${state.listings.filter((item) => item.status === "available").length} وحدات متاحة حاليًا`, icon: TrendingUp, href: "/leads", tone: "text-[#247568]" },
+      ].map((metric, index) => <Link href={metric.href} key={metric.label} className={`relative p-5 transition hover:bg-[#f4f8f6] ${index % 2 === 0 ? "border-l border-line" : ""} ${index < 2 ? "max-lg:border-b max-lg:border-line" : ""} ${index === 1 ? "lg:border-l lg:border-line" : ""} ${index === 2 ? "lg:border-l lg:border-line" : ""}`}>
+        <div className="flex items-center justify-between"><span className="text-sm text-[#63716d]">{metric.label}</span><metric.icon size={18} className={metric.tone} /></div><p className="tabular mt-3 font-display text-[30px] font-semibold leading-none">{formatNumber(metric.value)}</p><p className="mt-2 text-xs text-[#63716d]">{metric.note}</p>
+      </Link>)}
+    </section>
+
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,.75fr)]">
+      <section className="surface min-w-0">
+        <div className="panel-header"><div><h2>طابور المراجعة</h2><p className="mt-1 text-xs text-[#63716d]">مرتّب بالأقدم ونافذة الرد الأكثر إلحاحًا</p></div><Link href="/review" className="link text-sm">عرض الكل</Link></div>
+        <div>{pending.slice(0, 5).map((draft) => {
+          const conversation = state.conversations.find((item) => item.id === draft.conversationId)!;
+          const contact = state.contacts.find((item) => item.id === conversation.contactId);
+          const message = state.messages.find((item) => item.id === draft.sourceMessageId);
+          return <div key={draft.id} className="group flex gap-3 border-b border-line p-4 last:border-0 hover:bg-[#fafcfa] sm:gap-4 sm:px-5">
+            <span className="avatar mt-0.5" style={{ background: contact?.avatarColor + "33", color: "#354b44" }}>{contact?.name.slice(0, 1)}</span>
+            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm">{contact?.name}</h3><span className="inline-flex items-center gap-1 text-xs text-[#63716d]"><ChannelIcon provider={conversation.provider} size={14} />{providerLabels[conversation.provider]}</span><Badge tone={conversation.type === "comment" ? "blue" : "neutral"}>{conversation.type === "comment" ? "تعليق عام" : "رسالة خاصة"}</Badge></div>
+              <p className="mt-2 truncate text-sm text-[#4e5e59]">{message?.text}</p><div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#63716d]"><span>{intentLabels[draft.intent] || draft.intent}</span><span>ثقة {formatNumber(Math.round(draft.confidence * 100))}٪</span><span className="text-[#9a681f]">{relativeTime(draft.createdAt)}</span></div></div>
+            <Link href={`/review?draft=${draft.id}`} className="btn btn-secondary btn-sm self-center">مراجعة</Link>
+          </div>;
+        })}{!pending.length && <div className="empty-state"><ShieldCheck size={35} /><h3>الطابور مكتمل</h3><p>لا توجد مسودات معلقة. جرّب رسالة عميل جديدة من صندوق الوارد.</p></div>}</div>
+      </section>
+
+      <section className="surface">
+        <div className="panel-header"><div><h2>خط اليوم</h2><p className="mt-1 text-xs text-[#63716d]">المعاينات حسب التوقيت المحلي</p></div><Link href="/calendar" className="icon-btn" aria-label="فتح التقويم"><CalendarDays size={18} /></Link></div>
+        <div className="p-5">{appointments.map((appointment, index) => {
+          const listing = state.listings.find((item) => item.id === appointment.listingId); const contact = state.contacts.find((item) => item.id === appointment.contactId); const agent = state.users.find((item) => item.id === appointment.agentId);
+          return <Link href={`/calendar?appointment=${appointment.id}`} key={appointment.id} className="group relative flex gap-4 pb-6 last:pb-0"><div className="w-14 flex-none pt-0.5 text-xs font-semibold tabular">{formatTime(appointment.start)}</div><div className="relative flex w-4 justify-center"><span className={`z-10 mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-white ring-1 ${appointment.status === "confirmed" ? "bg-[#247568] ring-[#247568]" : "bg-[#b77b27] ring-[#b77b27]"}`} />{index < appointments.length - 1 && <span className="absolute top-4 h-full w-px bg-[#dce3df]" />}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h3 className="truncate text-sm">{contact?.name}</h3><Badge tone={appointment.status === "confirmed" ? "green" : "amber"}>{appointment.status === "confirmed" ? "مؤكدة" : "مقترحة"}</Badge></div><p className="mt-1 text-sm text-[#4e5e59]">{listing?.externalId} · {listing?.neighborhood}</p><p className="mt-1 text-xs text-[#63716d]">{agent?.name}</p></div></Link>;
+        })}{!appointments.length && <div className="empty-state px-2"><CalendarDays size={32} /><p>لا معاينات مسجلة اليوم.</p><Link href="/calendar?new=true" className="btn btn-secondary btn-sm mt-4">إضافة معاينة</Link></div>}</div>
+      </section>
+    </div>
+
+    <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <section className="surface"><div className="panel-header"><h2>العملاء الجدد والمؤهلون</h2><Link href="/leads" className="link text-sm">إدارة العملاء</Link></div><div>{qualified.slice(0, 4).map((lead) => { const contact = state.contacts.find((item) => item.id === lead.contactId); const agent = state.users.find((item) => item.id === lead.assigneeId); return <Link href={`/leads?lead=${lead.id}`} key={lead.id} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-0 hover:bg-[#f7faf8]"><span className="avatar">{contact?.name.slice(0, 1)}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{contact?.name}</p><p className="truncate text-xs text-[#63716d]">{lead.intent === "rent" ? "إيجار" : "بيع"} · {lead.preferredAreas.join("، ") || "المنطقة غير محددة"}</p></div><div className="text-left"><p className="text-sm font-semibold tabular">{lead.budgetMax ? formatMoney(lead.budgetMax, "EGP", true) : "—"}</p><p className="text-xs text-[#63716d]">{agent?.name}</p></div></Link>; })}</div></section>
+      <section className="surface"><div className="panel-header"><h2>صحة النظام والتكاملات</h2><Link href="/settings?tab=integrations" className="link text-sm">إدارة الاتصالات</Link></div><div className="p-5">
+        {failures.length > 0 && <Link href="/review?status=failed" className="mb-3 flex items-center gap-3 border border-[#efcece] bg-[#fbeaea] p-3 text-[#a13e3e]"><CircleAlert size={18} /><span className="flex-1 text-sm">{formatNumber(failures.length)} محاولات إرسال تحتاج تدخلًا</span><ArrowLeft size={16} /></Link>}
+        {warnings.slice(0, 3).map((channel) => <Link href="/settings?tab=integrations" key={channel.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0"><span className="text-[#63716d]"><ChannelIcon provider={channel.provider} size={18} /></span><div className="flex-1"><p className="text-sm font-semibold">{channel.accountName}</p><p className="text-xs text-[#63716d]">{channel.detail}</p></div><Badge tone={channel.status === "attention" ? "amber" : "neutral"}>{channel.status === "attention" ? "يحتاج إجراء" : "غير متصل"}</Badge></Link>)}
+        <div className="mt-3 flex items-center gap-3 rounded-md bg-[#eef5f1] p-3"><Sparkles size={18} className="text-[#247568]" /><p className="flex-1 text-xs text-[#44635a]">المحاكي يعمل بكامل الوظائف. الإرسال الحقيقي يتطلب بيانات اعتماد القنوات.</p><Badge tone="green">جاهز</Badge></div>
+      </div></section>
+    </div>
+    <div className="mt-5 flex items-center gap-2 text-xs text-[#63716d]"><RefreshCw size={13} />آخر تحديث للمخزون: {relativeTime([...state.listings].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0].updatedAt)} · التوصيات تُقرأ من قاعدة البيانات وقت كل رد.</div>
+  </div></ServerLocalized>);
+}

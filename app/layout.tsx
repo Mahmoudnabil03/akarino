@@ -1,0 +1,27 @@
+﻿import type { Metadata, Viewport } from "next";
+import { Alexandria, IBM_Plex_Sans_Arabic } from "next/font/google";
+import "./globals.css";
+import { ToastProvider } from "@/components/ui/toast";
+import { I18nProvider } from "@/components/i18n/i18n-provider";
+import { getLanguage } from "@/lib/i18n/language";
+import { runWithLanguage } from "@/lib/i18n/server-language";
+
+const alexandria = Alexandria({ subsets: ["arabic", "latin"], variable: "--font-alexandria", display: "swap" });
+const ibmPlex = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "500", "600"], variable: "--font-ibm", display: "swap" });
+
+export const metadata: Metadata = {
+  title: { default: "عقارينو | مكتب المبيعات العقارية", template: "%s | عقارينو" },
+  description: "منصة مبيعات عقارية تدير الوحدات والمحادثات والعملاء والمواعيد.",
+  applicationName: "Akarino",
+};
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#173F3B" };
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const language = await getLanguage();
+  return runWithLanguage(language, () => (
+    <html lang={language} dir={language === "ar" ? "rtl" : "ltr"} className={`${alexandria.variable} ${ibmPlex.variable}`}>
+      <body><I18nProvider initialLanguage={language}><ToastProvider>{children}</ToastProvider></I18nProvider></body>
+    </html>
+  ));
+}

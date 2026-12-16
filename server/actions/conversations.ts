@@ -1,0 +1,270 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { simulatorInputSchema } from "@/lib/validation/schemas";
+import { redactPersonalData } from "@/lib/security/redact";
+import { decryptToken } from "@/lib/encryption/token";
+import { createDraft } from "@/server/conversations/drafts";
+import { providerCapability, replyWindowState } from "@/server/ai/guardrails/policies";
+import { requireUser } from "@/server/auth/session";
+import { getChannelAdapter } from "@/server/channels";
+import type { OutboundRequest, OutboundResult } from "@/server/channels";
+import { audit, id, now, readStore, requireRecord, transact } from "@/server/db/repository";
+import type { StoreData } from "@/server/db/types";
+import { actionError, actionOk, type ActionResult } from "./result";
+
+function refresh(): void {
+  revalidatePath("/", "layout");
+}
+
+function assertAssignedReviewer(user: { id: string; role: string }, conversation: { assigneeId?: string }): void {
+  if (user.role === "agent" && conversation.assigneeId && conversation.assigneeId !== user.id) throw new Error("يمكنك مراجعة المحادثات المسندة إليك فقط؛ اطلب من مدير المبيعات تعيينها لك أو تولُّيها أولًا.");
+}
+
+export async function simulateIncomingAction(input: { conversationId?: string; name?: string; text: string; type?: "private" | "comment" }): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const values = simulatorInputSchema.parse(input);
+    const prepared = await transact((store) => {
+      let conversation = values.conversationId ? store.conversations.find((item) => item.id === values.conversationId) : undefined;
+      if (values.conversationId) requireRecord(conversation, "المحادثة");
+      if (!conversation) {
+        const contact = { id: id("contact"), organizationId: store.organization.id, name: values.name || "عميل تجريبي", username: `simulator.${Date.now()}`, consentToContact: values.type !== "comment", avatarColor: "#79A99E", createdAt: now() };
+        store.contacts.unshift(contact);
+        conversation = { id: id("conv"), organizationId: store.organization.id, contactId: contact.id, provider: "simulator", type: values.type, externalThreadId: id("sim-thread"), subject: values.type === "comment" ? "تعليق تجريبي" : undefined, status: "open", aiMode: "supervised", assigneeId: user.id, unread: 0, version: 0, lastMessageAt: now(), createdAt: now() };
+        store.conversations.unshift(conversation);
+      }
+      const externalId = id("sim-event");
+      if (store.messages.some((item) => item.externalId === externalId)) throw new Error("تمت معالجة هذا الحدث بالفعل.");
+      store.drafts.filter((item) => item.conversationId === conversation!.id && item.status === "pending").forEach((item) => { item.status = "stale"; });
+      const message = { id: id("msg"), organizationId: store.organization.id, conversationId: conversation.id, externalId, direction: "incoming" as const, kind: "text" as const, text: values.text, delivery: "received" as const, createdAt: now() };
+      store.messages.push(message);
+      conversation.version += 1;
+      conversation.unread += 1;
+      conversation.lastMessageAt = message.createdAt;
+      conversation.status = "open";
+      let lead = store.leads.find((item) => item.conversationId === conversation!.id);
+      if (!lead) {
+        lead = { id: id("lead"), organizationId: store.organization.id, contactId: conversation.contactId, conversationId: conversation.id, currency: "EGP", preferredAreas: [], qualification: "new", assigneeId: conversation.assigneeId || user.id, source: conversation.provider, updatedAt: now() };
+        store.leads.unshift(lead);
+      }
+      audit(store, { actorId: user.id, action: "conversation.message_received", entityType: "conversation", entityId: conversation.id, metadata: { provider: conversation.provider, type: conversation.type, simulated: true } });
+      return { conversationId: conversation.id, sourceMessageId: message.id, aiMode: conversation.aiMode };
+    });
+    let draftId: string | undefined;
+    if (prepared.aiMode === "supervised") draftId = await createDraft(prepared.conversationId, prepared.sourceMessageId, user.id);
+    refresh();
+    return actionOk(draftId ? "وصلت الرسالة وأصبحت المسودة جاهزة للمراجعة." : "وصلت الرسالة. الذكاء الاصطناعي متوقف في هذه المحادثة.", prepared.conversationId);
+  } catch (error) { return actionError(error); }
+}
+
+export async function regenerateDraftAction(conversationId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const store = await readStore();
+    const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+    if (conversation.aiMode !== "supervised") throw new Error("استأنف وضع المراجعة الذكية قبل توليد مسودة.");
+    assertAssignedReviewer(user, conversation);
+    const latest = store.messages.filter((item) => item.conversationId === conversationId && item.direction === "incoming" && item.kind === "text").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    requireRecord(latest, "رسالة واردة");
+    const draftId = await createDraft(conversationId, latest.id, user.id);
+    refresh();
+    return actionOk("تم توليد مسودة جديدة من أحدث سياق.", draftId);
+  } catch (error) { return actionError(error); }
+}
+
+function accessTokenFor(store: StoreData, request: OutboundRequest, userId: string): string | undefined {
+  if (request.provider === "messenger" || request.provider === "instagram") {
+    const channel = store.channels.find((item) => item.provider === request.provider);
+    const encrypted = channel ? store.secrets.meta[channel.id]?.encryptedToken : undefined;
+    return encrypted ? decryptToken(encrypted) : undefined;
+  }
+  if (request.provider === "youtube") {
+    const encrypted = store.secrets.google[userId]?.encryptedAccessToken;
+    return encrypted ? decryptToken(encrypted) : undefined;
+  }
+  return undefined;
+}
+
+export async function approveDraftAction(draftId: string, finalText: string): Promise<ActionResult> {
+  let outboundId = "";
+  let provider: OutboundRequest["provider"] = "simulator";
+  try {
+    const user = await requireUser();
+    if (!finalText.trim() || finalText.length > 4000) throw new Error("نص الرد مطلوب وبحد أقصى ٤٠٠٠ حرف.");
+    const prepared = await transact((store) => {
+      const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
+      if (draft.status !== "pending") throw new Error("هذه المسودة لم تعد قابلة للاعتماد. راجع حالتها الحالية.");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
+      assertAssignedReviewer(user, conversation);
+      if (draft.conversationVersion !== conversation.version) {
+        draft.status = "stale";
+        throw new Error("وصلت رسالة أحدث؛ أصبحت المسودة قديمة ولا يمكن إرسالها.");
+      }
+      if (conversation.aiMode !== "supervised") throw new Error("الذكاء الاصطناعي متوقف. استخدم الرد اليدوي أو استأنف وضع المراجعة.");
+      const window = replyWindowState(conversation);
+      if (!window.allowed) throw new Error(window.reason);
+      const capability = providerCapability(conversation.provider, conversation.type === "comment" ? "public_reply" : "private_reply");
+      if (!capability.supported) throw new Error(capability.reason);
+      draft.listingIds.forEach((listingId) => requireRecord(store.listings.find((item) => item.id === listingId && item.status === "available"), "وحدة مرتبطة بالمسودة أصبحت غير متاحة"));
+      draft.status = "approved";
+      draft.finalText = finalText.trim();
+      draft.reviewerAction = finalText.trim() === draft.text ? "approved" : "edited";
+      draft.reviewerId = user.id;
+      draft.reviewedAt = now();
+      const message = { id: id("outbound"), organizationId: store.organization.id, conversationId: conversation.id, direction: "outgoing" as const, kind: "text" as const, text: finalText.trim(), authorId: user.id, delivery: "pending" as const, createdAt: now() };
+      store.messages.push(message);
+      outboundId = message.id;
+      provider = conversation.provider;
+      store.feedback.unshift({ id: id("feedback"), organizationId: store.organization.id, draftId: draft.id, action: draft.reviewerAction, originalText: draft.text, finalText: finalText.trim(), context: { intent: draft.intent, provider: conversation.provider, listingIds: draft.listingIds }, createdAt: now() });
+      if (draft.reviewerAction === "edited") {
+        store.knowledge.unshift({ id: id("knowledge"), organizationId: store.organization.id, kind: "lesson", title: `تصحيح مقترح: ${draft.intent}`, content: redactPersonalData(`المسودة الأصلية:\n${draft.text}\n\nالرد الذي اعتمده المراجع:\n${finalText.trim()}`), status: "proposed", sourceDraftId: draft.id, createdBy: user.id, createdAt: now(), updatedAt: now() });
+      }
+      const lead = store.leads.find((item) => item.conversationId === conversation.id);
+      if (lead) {
+        Object.assign(lead, Object.fromEntries(Object.entries(draft.leadUpdates).filter(([, value]) => value !== undefined)));
+        if (lead.qualification === "new" && Object.keys(draft.leadUpdates).length) lead.qualification = "qualifying";
+        if (draft.leadUpdates.intent && draft.leadUpdates.budgetMax && draft.leadUpdates.bedrooms) lead.qualification = "qualified";
+        lead.updatedAt = now();
+      }
+      conversation.unread = 0;
+      audit(store, { actorId: user.id, action: `reply.${draft.reviewerAction}`, entityType: "reply_draft", entityId: draft.id, metadata: { conversationId: conversation.id, outboundId } });
+      const encryptedStore = store;
+      return { conversation, request: { provider: conversation.provider, threadId: conversation.externalThreadId, text: finalText.trim(), type: conversation.type, idempotencyKey: draft.id, accessToken: accessTokenFor(encryptedStore, { provider: conversation.provider } as OutboundRequest, user.id) } satisfies OutboundRequest };
+    });
+    if (prepared.request.provider === "youtube") {
+      const { getValidGoogleAccessToken } = await import("@/server/calendar/google");
+      prepared.request.accessToken = await getValidGoogleAccessToken(user.id);
+    }
+    const result = await getChannelAdapter(provider).send(prepared.request);
+    await finalizeOutbound(outboundId, draftId, user.id, result);
+    refresh();
+    if (result.state === "sent") return actionOk(provider === "simulator" ? "تم اعتماد الرد وإرساله عبر المحاكي." : "تم اعتماد الرد وإرساله عبر القناة.");
+    if (result.state === "uncertain") return { ok: false, message: "حالة التسليم غير مؤكدة. لم يتم إجراء إعادة إرسال تلقائية؛ تحقق من القناة أولًا." };
+    return { ok: false, message: `تم حفظ الاعتماد لكن فشل الإرسال: ${result.error}` };
+  } catch (error) { return actionError(error); }
+}
+
+async function finalizeOutbound(messageId: string, draftId: string | undefined, actorId: string, result: OutboundResult): Promise<void> {
+  await transact((store) => {
+    const message = requireRecord(store.messages.find((item) => item.id === messageId), "الرسالة الصادرة");
+    const draft = draftId ? store.drafts.find((item) => item.id === draftId) : undefined;
+    const conversation = requireRecord(store.conversations.find((item) => item.id === message.conversationId), "المحادثة");
+    if (result.state === "sent") {
+      message.delivery = "sent"; message.externalId = result.externalId; message.providerResponse = result.providerResponse;
+      if (draft) draft.status = "sent";
+      conversation.status = "open"; conversation.lastMessageAt = message.createdAt;
+    } else if (result.state === "uncertain") {
+      message.delivery = "uncertain"; message.providerResponse = result.providerResponse;
+      if (draft) { draft.status = "failed"; draft.failureReason = "حالة التسليم غير مؤكدة؛ يلزم تحقق بشري قبل إعادة الإرسال."; }
+    } else {
+      message.delivery = "failed"; message.providerResponse = result.error;
+      if (draft) { draft.status = "failed"; draft.failureReason = result.error; }
+      store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, title: "فشل إرسال رد", detail: result.error, kind: "warning", href: "/review?status=failed", read: false, createdAt: now() });
+    }
+    audit(store, { actorId, action: `outbound.${result.state}`, entityType: "message", entityId: message.id, metadata: { conversationId: conversation.id, provider: conversation.provider } });
+  });
+}
+
+export async function rejectDraftAction(draftId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    await transact((store) => {
+      const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
+      if (draft.status !== "pending") throw new Error("يمكن رفض المسودات قيد المراجعة فقط.");
+      draft.status = "rejected"; draft.reviewerAction = "rejected"; draft.reviewerId = user.id; draft.reviewedAt = now();
+      const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
+      assertAssignedReviewer(user, conversation);
+      conversation.status = "open";
+      store.feedback.unshift({ id: id("feedback"), organizationId: store.organization.id, draftId, action: "rejected", originalText: draft.text, context: { intent: draft.intent, provider: conversation.provider, listingIds: draft.listingIds }, createdAt: now() });
+      audit(store, { actorId: user.id, action: "reply.rejected", entityType: "reply_draft", entityId: draft.id, metadata: { conversationId: conversation.id } });
+    });
+    refresh(); return actionOk("تم رفض المسودة. يمكنك كتابة رد يدوي أو توليد مسودة جديدة.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function setConversationModeAction(conversationId: string, mode: "supervised" | "human" | "paused"): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    await transact((store) => {
+      const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      conversation.aiMode = mode;
+      if (mode === "human") {
+        conversation.assigneeId = user.id;
+        const lead = store.leads.find((item) => item.conversationId === conversationId);
+        if (lead) { lead.assigneeId = user.id; lead.updatedAt = now(); }
+      }
+      if (mode !== "supervised") store.drafts.filter((item) => item.conversationId === conversationId && item.status === "pending").forEach((item) => { item.status = "stale"; item.failureReason = "أوقفها تدخل بشري."; });
+      if (mode === "human") conversation.status = "open";
+      store.messages.push({ id: id("system"), organizationId: store.organization.id, conversationId, direction: "outgoing", kind: "system", text: mode === "human" ? `${user.name} تولى المحادثة وتوقف الذكاء الاصطناعي.` : mode === "paused" ? `${user.name} أوقف الذكاء الاصطناعي مؤقتًا.` : `${user.name} استأنف وضع المراجعة الذكية.`, authorId: user.id, delivery: "received", createdAt: now() });
+      audit(store, { actorId: user.id, action: `conversation.ai_${mode}`, entityType: "conversation", entityId: conversationId, metadata: {} });
+    });
+    refresh(); return actionOk(mode === "human" ? "توليت المحادثة؛ لن يولّد الوكيل أي ردود." : mode === "paused" ? "توقف الوكيل في هذه المحادثة." : "تم استئناف المراجعة الذكية.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function sendManualReplyAction(conversationId: string, text: string): Promise<ActionResult> {
+  let outboundId = "";
+  try {
+    const user = await requireUser();
+    if (!text.trim() || text.length > 4000) throw new Error("اكتب ردًا صالحًا أولًا.");
+    const request = await transact((store) => {
+      const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      const window = replyWindowState(conversation);
+      if (!window.allowed) throw new Error(window.reason);
+      const capability = providerCapability(conversation.provider, conversation.type === "comment" ? "public_reply" : "private_reply");
+      if (!capability.supported) throw new Error(capability.reason);
+      const message = { id: id("outbound"), organizationId: store.organization.id, conversationId, direction: "outgoing" as const, kind: "text" as const, text: text.trim(), authorId: user.id, delivery: "pending" as const, createdAt: now() };
+      store.messages.push(message); outboundId = message.id;
+      return { provider: conversation.provider, threadId: conversation.externalThreadId, text: text.trim(), type: conversation.type, idempotencyKey: message.id, accessToken: accessTokenFor(store, { provider: conversation.provider } as OutboundRequest, user.id) } satisfies OutboundRequest;
+    });
+    if (request.provider === "youtube") {
+      const { getValidGoogleAccessToken } = await import("@/server/calendar/google");
+      request.accessToken = await getValidGoogleAccessToken(user.id);
+    }
+    const result = await getChannelAdapter(request.provider).send(request);
+    await finalizeOutbound(outboundId, undefined, user.id, result);
+    refresh();
+    return result.state === "sent" ? actionOk("تم إرسال ردك اليدوي.") : { ok: false, message: result.state === "uncertain" ? "حالة التسليم غير مؤكدة؛ تحقق من القناة قبل أي محاولة أخرى." : `فشل الإرسال: ${result.error}` };
+  } catch (error) { return actionError(error); }
+}
+
+export async function addInternalNoteAction(conversationId: string, text: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    if (!text.trim() || text.length > 2000) throw new Error("الملاحظة مطلوبة وبحد أقصى ٢٠٠٠ حرف.");
+    await transact((store) => {
+      requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      store.messages.push({ id: id("note"), organizationId: store.organization.id, conversationId, direction: "outgoing", kind: "note", text: text.trim(), authorId: user.id, delivery: "received", createdAt: now() });
+      audit(store, { actorId: user.id, action: "conversation.note_added", entityType: "conversation", entityId: conversationId, metadata: {} });
+    });
+    refresh(); return actionOk("حُفظت الملاحظة داخليًا ولن تُرسل للعميل.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function assignConversationAction(conversationId: string, assigneeId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser(["admin", "manager"]);
+    await transact((store) => {
+      const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      const assignee = requireRecord(store.users.find((item) => item.id === assigneeId && item.active), "عضو الفريق");
+      conversation.assigneeId = assignee.id;
+      const lead = store.leads.find((item) => item.conversationId === conversationId);
+      if (lead) { lead.assigneeId = assignee.id; lead.updatedAt = now(); }
+      audit(store, { actorId: user.id, action: "conversation.assigned", entityType: "conversation", entityId: conversationId, metadata: { assignee: assignee.name } });
+    });
+    refresh(); return actionOk("تم تحديث مسؤول المحادثة والعميل المحتمل.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function markConversationReadAction(conversationId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    await transact((store) => {
+      const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      conversation.unread = 0;
+      audit(store, { actorId: user.id, action: "conversation.read", entityType: "conversation", entityId: conversationId, metadata: {} });
+    });
+    refresh(); return actionOk("تمت القراءة.");
+  } catch (error) { return actionError(error); }
+}

@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+.env.*.local
+!.env.example
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.next/types/
+data/local-store.json
+data/local-store.json.tmp
+data/test-store-*.json
+artifacts/
+.trigger/

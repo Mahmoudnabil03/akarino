@@ -1,0 +1,363 @@
+export type Role = "admin" | "manager" | "agent";
+export type Provider = "simulator" | "messenger" | "instagram" | "tiktok" | "youtube";
+export type ConversationType = "private" | "comment";
+export type AiMode = "supervised" | "human" | "paused";
+export type ListingType = "rent" | "sale";
+export type ListingStatus = "draft" | "available" | "reserved" | "rented" | "sold" | "inactive";
+export type DraftStatus = "pending" | "approved" | "rejected" | "stale" | "sent" | "failed";
+export type AppointmentStatus = "proposed" | "confirmed" | "completed" | "cancelled";
+export type SyncStatus = "not_connected" | "pending" | "synced" | "failed" | "conflict";
+export type KnowledgeStatus = "draft" | "proposed" | "approved" | "rejected" | "archived";
+
+export interface Organization {
+  id: string;
+  name: string;
+  nameEn: string;
+  slug: string;
+  timezone: string;
+  businessHours: { start: string; end: string; workdays: number[] };
+  phone: string;
+  email: string;
+  retentionDays: number;
+  notifications: { failedSends: boolean; newDrafts: boolean; appointments: boolean; dailyDigest: boolean };
+  playbook: string;
+}
+
+export interface User {
+  id: string;
+  organizationId: string;
+  name: string;
+  email: string;
+  role: Role;
+  title: string;
+  initials: string;
+  active: boolean;
+}
+
+export interface ChannelConnection {
+  id: string;
+  organizationId: string;
+  provider: Provider;
+  accountName: string;
+  status: "connected" | "disconnected" | "attention" | "unsupported";
+  capabilities: string[];
+  lastSyncAt?: string;
+  detail: string;
+}
+
+export interface Listing {
+  id: string;
+  organizationId: string;
+  externalId: string;
+  type: ListingType;
+  title: string;
+  description: string;
+  status: ListingStatus;
+  price: number;
+  currency: "EGP";
+  paymentFrequency?: "monthly" | "quarterly" | "yearly";
+  deposit?: number;
+  minimumLeaseMonths?: number;
+  utilitiesIncluded?: string;
+  downPayment?: number;
+  installmentsAvailable?: boolean;
+  installmentMonths?: number;
+  deliveryDate?: string;
+  paymentPlanNotes?: string;
+  country: string;
+  city: string;
+  neighborhood: string;
+  addressVisible: boolean;
+  address?: string;
+  bedrooms: number;
+  bathrooms: number;
+  area: number;
+  areaUnit: "sqm";
+  floor?: number;
+  furnished: boolean;
+  amenities: string[];
+  parking: boolean;
+  images: string[];
+  publicUrl?: string;
+  updatedAt: string;
+}
+
+export interface Contact {
+  id: string;
+  organizationId: string;
+  name: string;
+  username: string;
+  phone?: string;
+  email?: string;
+  consentToContact: boolean;
+  avatarColor: string;
+  createdAt: string;
+}
+
+export interface Conversation {
+  id: string;
+  organizationId: string;
+  contactId: string;
+  provider: Provider;
+  type: ConversationType;
+  externalThreadId: string;
+  subject?: string;
+  status: "open" | "waiting_review" | "resolved";
+  aiMode: AiMode;
+  assigneeId?: string;
+  unread: number;
+  version: number;
+  lastMessageAt: string;
+  replyWindowEndsAt?: string;
+  createdAt: string;
+}
+
+export interface Message {
+  id: string;
+  organizationId: string;
+  conversationId: string;
+  externalId?: string;
+  direction: "incoming" | "outgoing";
+  kind: "text" | "note" | "system";
+  text: string;
+  authorId?: string;
+  delivery: "received" | "pending" | "sent" | "failed" | "uncertain";
+  providerResponse?: string;
+  createdAt: string;
+}
+
+export interface Lead {
+  id: string;
+  organizationId: string;
+  contactId: string;
+  conversationId: string;
+  intent?: ListingType;
+  budgetMin?: number;
+  budgetMax?: number;
+  currency: "EGP";
+  preferredAreas: string[];
+  bedrooms?: number;
+  timing?: string;
+  qualification: "new" | "qualifying" | "qualified" | "viewing" | "won" | "lost";
+  assigneeId?: string;
+  source: Provider;
+  notes?: string;
+  updatedAt: string;
+}
+
+export type ReasonCode =
+  | "PRICE_NEGOTIATION"
+  | "LOW_CONFIDENCE"
+  | "CUSTOMER_REQUESTED_HUMAN"
+  | "APPOINTMENT_CONFIRMATION"
+  | "PUBLIC_COMMENT_PRIVACY"
+  | "CONTRACT_OR_PAYMENT"
+  | "INVENTORY_UNCERTAINTY";
+
+export interface LeadUpdates {
+  intent?: ListingType;
+  budgetMin?: number;
+  budgetMax?: number;
+  preferredAreas?: string[];
+  bedrooms?: number;
+  timing?: string;
+}
+
+export interface ReplyDraft {
+  id: string;
+  organizationId: string;
+  conversationId: string;
+  sourceMessageId: string;
+  conversationVersion: number;
+  language: "ar-EG";
+  intent: string;
+  text: string;
+  finalText?: string;
+  listingIds: string[];
+  leadUpdates: LeadUpdates;
+  proposedAction: "NONE" | "PROPOSE_APPOINTMENT" | "HUMAN_HANDOFF";
+  confidence: number;
+  requiresHuman: boolean;
+  reasonCodes: ReasonCode[];
+  status: DraftStatus;
+  reviewerAction?: "approved" | "edited" | "rejected";
+  reviewerId?: string;
+  reviewedAt?: string;
+  failureReason?: string;
+  createdAt: string;
+}
+
+export interface FeedbackEvent {
+  id: string;
+  organizationId: string;
+  draftId: string;
+  action: "approved" | "edited" | "rejected";
+  originalText: string;
+  finalText?: string;
+  context: { intent: string; provider: Provider; listingIds: string[] };
+  createdAt: string;
+}
+
+export interface Appointment {
+  id: string;
+  organizationId: string;
+  contactId: string;
+  conversationId?: string;
+  listingId: string;
+  agentId: string;
+  start: string;
+  end: string;
+  timezone: string;
+  status: AppointmentStatus;
+  syncStatus: SyncStatus;
+  googleEventId?: string;
+  syncError?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CalendarConnection {
+  id: string;
+  organizationId: string;
+  userId: string;
+  provider: "google";
+  accountEmail: string;
+  calendarId: string;
+  status: "connected" | "expired" | "disconnected";
+  lastSyncAt?: string;
+}
+
+export interface KnowledgeEntry {
+  id: string;
+  organizationId: string;
+  kind: "faq" | "policy" | "example" | "lesson";
+  title: string;
+  content: string;
+  status: KnowledgeStatus;
+  sourceDraftId?: string;
+  createdBy: string;
+  reviewedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentVersion {
+  id: string;
+  organizationId: string;
+  version: string;
+  status: "draft" | "active" | "archived";
+  knowledgeIds: string[];
+  playbook: string;
+  evaluationScore?: number;
+  createdAt: string;
+  activatedAt?: string;
+}
+
+export interface EvaluationResult {
+  scenario: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface EvaluationRun {
+  id: string;
+  organizationId: string;
+  agentVersionId: string;
+  status: "passed" | "failed";
+  score: number;
+  results: EvaluationResult[];
+  createdAt: string;
+}
+
+export interface InventoryImportRow {
+  rowNumber: number;
+  raw: Record<string, unknown>;
+  action: "add" | "update" | "duplicate" | "invalid";
+  normalized?: Partial<Listing> & { externalId: string };
+  errors: string[];
+}
+
+export interface InventoryImport {
+  id: string;
+  organizationId: string;
+  fileName: string;
+  status: "preview" | "committed" | "failed";
+  createdBy: string;
+  createdAt: string;
+  committedAt?: string;
+  rows: InventoryImportRow[];
+  summary: { add: number; update: number; duplicate: number; invalid: number };
+}
+
+export interface AuditLog {
+  id: string;
+  organizationId: string;
+  actorId: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  metadata: Record<string, string | number | boolean | undefined>;
+  createdAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  organizationId: string;
+  title: string;
+  detail: string;
+  kind: "review" | "warning" | "appointment";
+  href: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface AutomationRule {
+  provider: Provider | "all";
+  intent: string;
+  enabled: boolean;
+}
+
+export interface AppState {
+  revision: number;
+  organization: Organization;
+  users: User[];
+  channels: ChannelConnection[];
+  listings: Listing[];
+  contacts: Contact[];
+  conversations: Conversation[];
+  messages: Message[];
+  leads: Lead[];
+  drafts: ReplyDraft[];
+  feedback: FeedbackEvent[];
+  appointments: Appointment[];
+  calendarConnections: CalendarConnection[];
+  knowledge: KnowledgeEntry[];
+  agentVersions: AgentVersion[];
+  evaluations: EvaluationRun[];
+  imports: InventoryImport[];
+  auditLogs: AuditLog[];
+  notifications: AppNotification[];
+  automation: { globalEnabled: boolean; rules: AutomationRule[] };
+}
+
+export interface WebhookEventRecord {
+  id: string;
+  provider: Provider;
+  externalEventId: string;
+  rawPayload: string;
+  status: "received" | "processed" | "failed" | "duplicate";
+  error?: string;
+  receivedAt: string;
+  processedAt?: string;
+}
+
+export interface PrivateIntegrationState {
+  meta: Record<string, { encryptedToken: string; expiresAt?: string }>;
+  google: Record<string, { encryptedRefreshToken: string; encryptedAccessToken?: string; expiryDate?: number }>;
+  webhookEvents: WebhookEventRecord[];
+}
+
+export interface StoreData extends AppState {
+  secrets: PrivateIntegrationState;
+}
