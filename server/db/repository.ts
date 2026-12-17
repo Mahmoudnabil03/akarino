@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { getD1, publicState, readD1Store, resetD1Store, transactD1 } from "./d1-store";
+import { getD1, publicState, readD1Store, resetD1ProductionStore, resetD1Store, transactD1 } from "./d1-store";
 import type { AppState, AuditLog, StoreData } from "./types";
 
 async function localStore() {
@@ -28,6 +28,12 @@ export async function resetDemoStore(): Promise<AppState> {
   const db = await getD1();
   if (db) return resetD1Store(db);
   return (await localStore()).resetLocalStore();
+}
+
+export async function resetProductionStore(): Promise<AppState> {
+  const db = await getD1();
+  if (db) return resetD1ProductionStore(db);
+  return (await localStore()).resetLocalProductionStore();
 }
 
 export function id(prefix: string): string {

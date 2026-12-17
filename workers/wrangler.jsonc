@@ -1,0 +1,36 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "akarino-production-jobs",
+  "main": "production-jobs.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "APP_URL": "https://akarino.mahmoudnabil03.workers.dev"
+  },
+  "queues": {
+    "consumers": [
+      {
+        "queue": "akarino-webhooks",
+        "type": "worker",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "retry_delay": 60,
+        "dead_letter_queue": "akarino-webhooks-dlq"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": [
+      "*/10 * * * *",
+      "0 3 * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}

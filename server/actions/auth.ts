@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 import { z } from "zod";
-import { env, hasSupabase } from "@/lib/env";
+import { env, hasSupabaseAuth } from "@/lib/env";
 import { readStore } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
 
@@ -13,7 +13,7 @@ const loginSchema = z.object({ email: z.string().email(), password: z.string().m
 export async function loginAction(input: { email: string; password: string }): Promise<ActionResult> {
   try {
     const credentials = loginSchema.parse(input);
-    if (hasSupabase) {
+    if (hasSupabaseAuth) {
       const cookieStore = await cookies();
       const supabase = createServerClient(env.supabaseUrl, env.supabaseAnonKey, {
         cookies: {
@@ -36,7 +36,7 @@ export async function loginAction(input: { email: string; password: string }): P
 }
 
 export async function logoutAction(): Promise<void> {
-  if (hasSupabase) {
+  if (hasSupabaseAuth) {
     const cookieStore = await cookies();
     const supabase = createServerClient(env.supabaseUrl, env.supabaseAnonKey, {
       cookies: { getAll: () => cookieStore.getAll(), setAll: (items) => items.forEach(({ name, value, options }) => cookieStore.set(name, value, options)) },

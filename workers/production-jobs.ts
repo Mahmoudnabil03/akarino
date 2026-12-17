@@ -1,0 +1,38 @@
+interface Env {
+  APP_URL: string;
+  INTERNAL_JOBS_SECRET: string;
+  WEBHOOK_QUEUE: Queue<{ recordId: string; eventIds: string[]; provider: string; receivedAt: string }>;
+}
+
+async function callInternal(path: string, env: Env, body?: unknown): Promise<void> {
+  const response = await fetch(`${env.APP_URL.replace(/\/$/, "")}${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.INTERNAL_JOBS_SECRET}`,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`${path} failed with HTTP ${response.status}`);
+}
+
+const handler = {
+  async queue(batch: MessageBatch<{ recordId: string; eventIds: string[]; provider: string; receivedAt: string }>, env: Env): Promise<void> {
+    for (const message of batch.messages) {
+      try {
+        await callInternal("/api/internal/webhooks/meta/process", env, message.body);
+        message.ack();
+      } catch (error) {
+        console.error("Webhook processing failed; queue will retry", error);
+        message.retry({ delaySeconds: 60 });
+      }
+    }
+  },
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    if (controller.cron === "*/10 * * * *") await callInternal("/api/jobs/youtube", env);
+    if (controller.cron === "0 3 * * *") await callInternal("/api/internal/jobs/retention", env);
+  },
+};
+
+export default handler;

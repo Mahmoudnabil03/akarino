@@ -21,8 +21,18 @@ export const env = {
   tiktokWebhookSecret: process.env.TIKTOK_WEBHOOK_SECRET || "",
   tiktokEnabled: process.env.FEATURE_TIKTOK === "true",
   cronSecret: process.env.YOUTUBE_POLL_CRON_SECRET || "",
+  internalJobsSecret: process.env.INTERNAL_JOBS_SECRET || "",
+  productionAdminName: process.env.PRODUCTION_ADMIN_NAME || "",
+  productionAdminEmail: process.env.PRODUCTION_ADMIN_EMAIL || "",
+  organizationName: process.env.ORGANIZATION_NAME || "",
+  organizationPhone: process.env.ORGANIZATION_PHONE || "",
+  organizationEmail: process.env.ORGANIZATION_EMAIL || "",
+  retentionJobEnabled: process.env.RETENTION_JOB_ENABLED === "true",
 };
 
-export const hasSupabase = Boolean(env.supabaseUrl && env.supabaseAnonKey && env.databaseUrl);
+export const hasSupabaseAuth = Boolean(env.supabaseUrl && env.supabaseAnonKey);
+export const hasSupabase = hasSupabaseAuth;
+export const hasSupabaseAdmin = hasSupabaseAuth && Boolean(env.supabaseServiceKey);
 export const hasMeta = Boolean(env.metaAppId && env.metaAppSecret && env.metaVerifyToken);
 export const hasGoogle = Boolean(env.googleClientId && env.googleClientSecret && env.tokenEncryptionKey);
+export const hasInternalJobsSecret = Boolean(env.internalJobsSecret);

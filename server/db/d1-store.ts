@@ -1,21 +1,19 @@
 import "server-only";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { createProductionStore } from "./production-store";
 import { createSeedState } from "./seed";
 import type { AppState, StoreData } from "./types";
 
 const STORE_KEY = "org-akarino";
 const MAX_TRANSACTION_ATTEMPTS = 5;
+const cloudflareContextSymbol = Symbol.for("__cloudflare-context__");
 
 type D1Row = { payload: string; revision: number };
 
 export async function getD1(): Promise<D1Database | null> {
-  try {
-    const context = await getCloudflareContext({ async: true });
-    const db = (context.env as CloudflareEnv & { DB?: D1Database }).DB;
-    return db ?? null;
-  } catch {
-    return null;
-  }
+  // Read the OpenNext worker context only when the Worker runtime installed it.
+  // Calling getCloudflareContext() from ordinary Next.js would start a local Wrangler/D1 context.
+  const context = (globalThis as unknown as Record<symbol, { env?: CloudflareEnv & { DB?: D1Database } | undefined }>)[cloudflareContextSymbol];
+  return context?.env?.DB ?? null;
 }
 
 function normalize(store: StoreData): StoreData {
@@ -81,4 +79,10 @@ export async function resetD1Store(db: D1Database): Promise<AppState> {
   const seed = createSeedState();
   await writeD1Store(db, seed);
   return publicState(seed);
+}
+
+export async function resetD1ProductionStore(db: D1Database): Promise<AppState> {
+  const store = createProductionStore();
+  await writeD1Store(db, store);
+  return publicState(store);
 }

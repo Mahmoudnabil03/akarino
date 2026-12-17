@@ -1,6 +1,7 @@
 import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { createProductionStore } from "./production-store";
 import { createSeedState } from "./seed";
 import type { AppState, StoreData } from "./types";
 
@@ -52,4 +53,10 @@ export async function resetLocalStore(): Promise<AppState> {
   const seed = createSeedState();
   await persist(seed);
   return publicState(seed);
+}
+
+export async function resetLocalProductionStore(): Promise<AppState> {
+  const store = createProductionStore();
+  await persist(store);
+  return publicState(store);
 }

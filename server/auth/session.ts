@@ -2,13 +2,13 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
-import { env, hasSupabase } from "@/lib/env";
+import { env, hasSupabaseAuth } from "@/lib/env";
 import { readStore } from "@/server/db/repository";
 import type { Role, User } from "@/server/db/types";
 
 export async function getCurrentUser(): Promise<User | null> {
   const store = await readStore();
-  if (hasSupabase) {
+  if (hasSupabaseAuth) {
     const cookieStore = await cookies();
     const supabase = createServerClient(env.supabaseUrl, env.supabaseAnonKey, {
       cookies: { getAll: () => cookieStore.getAll(), setAll: () => undefined },

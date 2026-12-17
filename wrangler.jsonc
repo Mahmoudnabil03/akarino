@@ -5,11 +5,22 @@
   "compatibility_date": "2026-12-16",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": false,
+  "vars": {
+    "NEXT_PUBLIC_APP_URL": "https://akarino.mahmoudnabil03.workers.dev"
+  },
   "workers_dev": true,
   "preview_urls": false,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "WEBHOOK_QUEUE",
+        "queue": "akarino-webhooks"
+      }
+    ]
   },
   "d1_databases": [
     {

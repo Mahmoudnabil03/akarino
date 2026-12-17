@@ -7,10 +7,10 @@ import { loginAction } from "@/server/actions/auth";
 import { Button } from "@/components/ui/button";
 import { LocalizedTree } from "@/components/i18n/localized-tree";
 
-export function LoginForm() {
+export function LoginForm({ demoMode = false, demoEmail = "", demoPassword = "" }: { demoMode?: boolean; demoEmail?: string; demoPassword?: string }) {
   const router = useRouter();
-  const [email, setEmail] = useState("admin@akarino.demo");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState(demoMode ? demoEmail : "");
+  const [password, setPassword] = useState(demoMode ? demoPassword : "");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -25,9 +25,9 @@ export function LoginForm() {
 
   return <LocalizedTree><form onSubmit={submit} className="mt-9 space-y-5">
     <div><label className="field-label" htmlFor="email">البريد الإلكتروني</label><div className="relative"><Mail size={17} className="absolute top-3.5 right-3 text-[#63716d]" /><input id="email" type="email" autoComplete="username" className="field pr-10 text-left" dir="ltr" value={email} onChange={(event) => setEmail(event.target.value)} required /></div></div>
-    <div><div className="flex items-center justify-between"><label className="field-label" htmlFor="password">كلمة المرور</label><span className="mb-1.5 text-xs text-[#63716d]">الوضع التجريبي</span></div><div className="relative"><LockKeyhole size={17} className="absolute top-3.5 right-3 text-[#63716d]" /><input id="password" type={show ? "text" : "password"} autoComplete="current-password" className="field px-10 text-left" dir="ltr" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" onClick={() => setShow(!show)} className="absolute top-2.5 left-2 rounded p-1 text-[#63716d] hover:bg-[#e1ece8]" aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></div>
+    <div><div className="flex items-center justify-between"><label className="field-label" htmlFor="password">كلمة المرور</label>{demoMode && <span className="mb-1.5 text-xs text-[#63716d]">الوضع التجريبي</span>}</div><div className="relative"><LockKeyhole size={17} className="absolute top-3.5 right-3 text-[#63716d]" /><input id="password" type={show ? "text" : "password"} autoComplete="current-password" className="field px-10 text-left" dir="ltr" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" onClick={() => setShow(!show)} className="absolute top-2.5 left-2 rounded p-1 text-[#63716d] hover:bg-[#e1ece8]" aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></div>
     {error && <p className="rounded-md border border-[#efcece] bg-[#fbeaea] p-3 text-sm text-[#a13e3e]" role="alert">{error}</p>}
     <Button type="submit" size="lg" loading={loading} className="w-full">دخول إلى مساحة العمل</Button>
-    <div className="rounded-md border border-[#dce3df] bg-[#f5f7f5] p-3 text-center text-xs leading-6 text-[#63716d]">بيانات العرض مملوءة لك مسبقًا.<br /><span dir="ltr" className="font-medium text-[#44534f]">admin@akarino.demo · demo1234</span></div>
+    {demoMode && <div className="rounded-md border border-[#dce3df] bg-[#f5f7f5] p-3 text-center text-xs leading-6 text-[#63716d]">بيانات العرض مملوءة لك مسبقًا.<br /><span dir="ltr" className="font-medium text-[#44534f]">{demoEmail} · {demoPassword}</span></div>}
   </form></LocalizedTree>;
 }

@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { env } from "@/lib/env";
+import { env, hasSupabaseAdmin } from "@/lib/env";
 import { requireUser } from "@/server/auth/session";
-import { audit, id, now, readStore, requireRecord, resetDemoStore, transact } from "@/server/db/repository";
+import { audit, id, now, readStore, requireRecord, resetDemoStore, resetProductionStore, transact } from "@/server/db/repository";
 import type { Provider, Role } from "@/server/db/types";
 import { actionError, actionOk, type ActionResult } from "./result";
 
@@ -38,6 +39,16 @@ export async function addTeamMemberAction(input: { name: string; email: string; 
       const member = { id: id("user"), organizationId: store.organization.id, ...values, initials: values.name.split(" ").slice(0, 2).map((part) => part[0]).join(" "), active: true };
       store.users.push(member); audit(store, { actorId: user.id, action: "team.member_added", entityType: "user", entityId: member.id, metadata: { role: member.role, email: member.email } });
     });
+    if (hasSupabaseAdmin) {
+      try {
+        const supabase = createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { error } = await supabase.auth.admin.inviteUserByEmail(values.email, { data: { name: values.name, role: values.role, title: values.title } });
+        if (error) throw error;
+        revalidatePath("/settings"); return actionOk("أُضيف العضو وأُرسلت دعوة الدخول إلى بريده.");
+      } catch {
+        revalidatePath("/settings"); return actionOk("أُضيف العضو إلى المنظمة، لكن تعذر إرسال الدعوة من Supabase. أنشئ حسابه يدويًا ثم أعد المحاولة.");
+      }
+    }
     revalidatePath("/settings"); return actionOk(env.isDemo ? "أُضيف العضو محليًا ويمكنه استخدام كلمة المرور التجريبية. اربط Supabase لإرسال دعوات حقيقية." : "أُضيف العضو إلى المنظمة.");
   } catch (error) { return actionError(error); }
 }
@@ -113,5 +124,17 @@ export async function resetDemoAction(): Promise<ActionResult> {
     const store = await readStore();
     await transact((current) => audit(current, { actorId: user.id, action: "demo.reset", entityType: "organization", entityId: store.organization.id, metadata: {} }));
     revalidatePath("/", "layout"); return actionOk("عادت بيانات العرض إلى حالتها الأصلية.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function initializeProductionDataAction(confirmation: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser(["admin"]);
+    if (confirmation !== "INITIALIZE") throw new Error("اكتب INITIALIZE للتأكيد.");
+    if (!env.productionAdminEmail.trim()) throw new Error("أضف PRODUCTION_ADMIN_EMAIL قبل تهيئة بيانات الإنتاج.");
+    await resetProductionStore();
+    await transact((store) => audit(store, { actorId: "user-production-admin", action: "production.initialized", entityType: "organization", entityId: store.organization.id, metadata: { initializedBy: user.email } }));
+    revalidatePath("/", "layout");
+    return actionOk("تمت تهيئة مساحة إنتاج نظيفة. استورد الوحدات الحقيقية وأضف الفريق قبل استقبال العملاء.");
   } catch (error) { return actionError(error); }
 }

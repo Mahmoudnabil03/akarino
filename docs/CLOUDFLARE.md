@@ -31,6 +31,46 @@ D1 stores the complete organization state as a JSON document in `app_store`. Wri
 
 This preserves the current supervised application model. If relational querying, per-tenant isolation, or high write contention becomes a requirement, migrate the document repository to normalized D1 tables in a separate, reviewed schema change.
 
+## Queues and scheduled jobs
+
+The application publishes Meta webhook work to the Cloudflare Queue `akarino-webhooks`. A separate Worker, `akarino-production-jobs`, consumes the queue, calls authenticated internal application endpoints, retries failed processing, and sends exhausted messages to `akarino-webhooks-dlq`.
+
+The same jobs Worker also runs:
+
+- Every 10 minutes: protected YouTube comment polling.
+- Daily at 03:00 UTC: the retention job, which only runs when `RETENTION_JOB_ENABLED=true`.
+
+Internal endpoints require `INTERNAL_JOBS_SECRET`. The webhook route falls back to the previous in-request processing only when the Queue binding or enqueue fails, so local development still works.
+
+Deploy both Workers after changes:
+
+```bash
+npm run deploy
+npm run deploy:jobs
+```
+
+## Production secrets already provisioned
+
+The following encrypted Worker secrets were generated and stored through Wrangler; their values are not printed here and must not be committed:
+
+- Main Worker `akarino`: `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, `INTERNAL_JOBS_SECRET`.
+- Jobs Worker `akarino-production-jobs`: `INTERNAL_JOBS_SECRET`.
+
+A local backup was written to the ignored file `.env.production.local`. Move these values into the owner's password manager or secret manager, then delete that local backup. Cloudflare cannot display secret values after they are stored, so a lost backup must be handled by rotating the relevant key and reconnecting integrations.
+
+## Production initialization
+
+Do not initialize production data while the team still depends on demo accounts. After Supabase Auth is configured:
+
+1. Set `ORGANIZATION_NAME`, `ORGANIZATION_PHONE`, `ORGANIZATION_EMAIL`, `PRODUCTION_ADMIN_NAME`, and `PRODUCTION_ADMIN_EMAIL` as build/runtime variables.
+2. Create or invite the matching Supabase Auth user.
+3. Sign in with that production administrator.
+4. Open Settings → Privacy and use “تهيئة مساحة نظيفة” with confirmation `INITIALIZE`.
+5. Export/backup D1 before this destructive replacement.
+6. Import real inventory and add the real team before connecting a customer channel.
+
+The initialization action replaces demo listings, conversations, leads, drafts, appointments, and notifications with an empty production workspace. It does not create Supabase Auth users by itself.
+
 ## Local development
 
 ```bash
@@ -71,6 +111,7 @@ Set public application URLs as **build variables** in Workers Builds (and runtim
 Required only when enabling the corresponding integration:
 
 - `NEXT_PUBLIC_APP_URL=https://akarino.mahmoudnabil03.workers.dev` (or the final custom domain)
+- Supabase Auth URL/anon key, and optional service-role key for team invitations
 - `OPENAI_API_KEY`, `AI_MODEL`
 - `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`
@@ -89,3 +130,5 @@ The deployed demo uses the built-in deterministic agent and demo login. External
 - Browser simulator submission completed and its unique marker was found in the remote D1 payload.
 - D1 revision advanced after the simulator write.
 - Arabic/English switch changed the document to `lang=en` and `dir=ltr`.
+- The internal retention endpoint rejects missing credentials and returns a disabled response when `RETENTION_JOB_ENABLED` is not true.
+- The main Worker and jobs Worker are deployed with the Queue producer/consumer bindings.

@@ -19,10 +19,11 @@ No input is required to use the local simulator. Provide the following only when
 - Which staff members may change availability and pricing.
 
 ## Supabase / deployment
-- Supabase project URL and anon public key.
-- Server-only service-role key and pooled Postgres `DATABASE_URL`.
-- Trigger.dev project reference and secret.
-- Vercel/production domain and environment access.
+- Supabase project URL and anon public key for production Auth with Cloudflare D1.
+- Server-only Supabase service-role key only if administrator invitations should be sent automatically.
+- Pooled Postgres `DATABASE_URL` only if the optional Supabase Postgres/Realtime path is selected; it is not required for Cloudflare D1.
+- Cloudflare Workers Builds or deployment access for the main Worker and `akarino-production-jobs`.
+- Final custom domain, if the Workers.dev URL is not used.
 - Sentry DSN and optional auth token.
 - A secure secret-generation/management process; do not send production secrets in chat. Enter them directly into the deployment secret manager.
 

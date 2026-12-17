@@ -95,7 +95,7 @@ Copy `.env.example` to `.env.local` only when you are ready to add services. Nev
 
 - **Offline/default:** `DEMO_MODE=true`; all external secrets blank.
 - **AI:** set `OPENAI_API_KEY` and `AI_MODEL`. Without them, the deterministic Arabic engine remains available.
-- **Supabase:** public URL/anon key, server service-role key, and `DATABASE_URL`. Apply `server/db/migrations/0000_initial.sql` before enabling production Auth/Realtime. Service-role and database credentials must remain server-only.
+- **Supabase Auth:** public URL/anon key are sufficient for production login with Cloudflare D1. Add the server-only service-role key only for administrator team invitations. `DATABASE_URL` is needed only for the optional Supabase Postgres deployment and its Realtime hooks.
 - **Meta:** app ID/secret, webhook verify token, Graph version, public HTTPS app URL, and token encryption key.
 - **Google/YouTube:** OAuth client ID/secret, exact callback URL, Calendar ID, encryption key, and polling secret.
 - **TikTok:** enable only after official capabilities and app-review permissions are granted for the account and region.
@@ -117,7 +117,8 @@ The application is deployed at **https://akarino.mahmoudnabil03.workers.dev** an
 npm run d1:migrate:local   # local D1 schema
 npm run preview            # OpenNext build + Workers preview
 npm run d1:migrate:remote  # remote D1 schema
-npm run deploy             # OpenNext build + Workers deployment
+npm run deploy             # OpenNext build + main Workers deployment
+npm run deploy:jobs        # Cloudflare Queue consumer + scheduled jobs Worker
 ```
 
 Cloudflare Pages is not a compatible target for this Next.js 16 application; deployment uses Cloudflare Workers with OpenNext and D1. See `docs/CLOUDFLARE.md` for resource IDs, persistence behavior, secrets, and verification steps.

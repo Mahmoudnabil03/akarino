@@ -8,17 +8,26 @@ export function RealtimeRefresh() {
   const router = useRouter();
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => { clearTimeout(timer); timer = setTimeout(() => router.refresh(), 350); };
-    const channel = supabase.channel("akarino-workspace")
-      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "reply_drafts" }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "appointments" }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "listings" }, refresh)
-      .subscribe();
-    return () => { clearTimeout(timer); void supabase.removeChannel(channel); };
+    const poll = setInterval(refresh, 20_000);
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", refresh);
+    const channel = supabase?.channel("akarino-workspace")
+        .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, refresh)
+        .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, refresh)
+        .on("postgres_changes", { event: "*", schema: "public", table: "reply_drafts" }, refresh)
+        .on("postgres_changes", { event: "*", schema: "public", table: "appointments" }, refresh)
+        .on("postgres_changes", { event: "*", schema: "public", table: "listings" }, refresh)
+        .subscribe();
+    return () => {
+      clearInterval(poll);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", refresh);
+      if (supabase && channel) void supabase.removeChannel(channel);
+    };
   }, [router]);
   return null;
 }
