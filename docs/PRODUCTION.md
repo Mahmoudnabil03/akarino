@@ -1,5 +1,7 @@
 # Production activation checklist
 
+The current Cloudflare deployment uses Workers + D1. See `docs/CLOUDFLARE.md` for the live Worker, database binding, migrations, deploy commands, and verification. The Supabase/Postgres steps below are the alternative managed-hosting path; do not configure both persistence backends for the same environment.
+
 ## 1. Managed foundation
 
 1. Create Supabase and Trigger.dev projects and a Vercel project.

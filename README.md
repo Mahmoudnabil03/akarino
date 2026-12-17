@@ -22,7 +22,7 @@ The app creates `data/local-store.json` automatically. Reset all demo work:
 npm run demo:reset
 ```
 
-> The JSON repository is intentionally a self-contained, single-process simulator/pilot backend. It is not a serverless or multi-instance production database. The normalized Supabase schema, RLS migration, Drizzle models, Auth clients, Realtime subscriptions, and server-only credential boundaries are included for the managed deployment stage; do not present the local store as durable production persistence.
+> The JSON repository is intentionally a self-contained, single-process local backend. It is not a serverless or multi-instance database. On Cloudflare Workers the same repository API automatically uses the bound Cloudflare D1 database with optimistic revision checks. The normalized Supabase/Postgres schema remains available as an alternative managed deployment path.
 
 ## What is implemented
 
@@ -109,12 +109,26 @@ openssl rand -base64 32
 
 Only public Supabase URL/anon key, public app URL, and public Sentry DSN may use `NEXT_PUBLIC_`. OAuth access/refresh tokens are encrypted and excluded from the state sent to React.
 
+## Cloudflare Workers + D1
+
+The application is deployed at **https://akarino.mahmoudnabil03.workers.dev** and uses the remote D1 database `akarino-db`. `/api/health` reports `persistence: cloudflare-d1` when the D1 binding is active.
+
+```bash
+npm run d1:migrate:local   # local D1 schema
+npm run preview            # OpenNext build + Workers preview
+npm run d1:migrate:remote  # remote D1 schema
+npm run deploy             # OpenNext build + Workers deployment
+```
+
+Cloudflare Pages is not a compatible target for this Next.js 16 application; deployment uses Cloudflare Workers with OpenNext and D1. See `docs/CLOUDFLARE.md` for resource IDs, persistence behavior, secrets, and verification steps.
+
 ## Important deployment boundary
 
-The complete supervised product is runnable and testable today in local simulator mode. Production rollout still requires your managed services and account permissions, plus replacing the local pilot repository with a managed Postgres-backed repository deployment. `server/db/schema/index.ts` and `server/db/migrations/0000_initial.sql` define that target persistence model. Do not deploy the JSON repository to Vercel as a shared production database.
+The complete supervised product is runnable locally and on Cloudflare Workers. Local development uses the JSON store; Cloudflare uses D1. External production channels still require their managed services, account permissions, OAuth/webhook configuration, and secrets. The alternative Supabase/Postgres target remains defined in `server/db/schema/index.ts` and `server/db/migrations/0000_initial.sql`.
 
 See:
 
+- `docs/CLOUDFLARE.md` — Workers + D1 deployment and verification.
 - `docs/PRODUCTION.md` — deployment and external-service checklist.
 - `docs/USER_INPUTS.md` — exact information and credentials needed from the owner.
 - `examples/inventory.csv` — sample import.

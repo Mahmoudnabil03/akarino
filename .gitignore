@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 .next/
 out/
 .env
@@ -15,3 +15,7 @@ data/local-store.json.tmp
 data/test-store-*.json
 artifacts/
 .trigger/
+.open-next/
+.wrangler/
+.dev.vars
+.dev.vars.*

@@ -1,59 +1,33 @@
 import "server-only";
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { createSeedState } from "./seed";
+import { getD1, publicState, readD1Store, resetD1Store, transactD1 } from "./d1-store";
 import type { AppState, AuditLog, StoreData } from "./types";
 
-const globalStore = globalThis as unknown as { __akarinoWriteQueue?: Promise<void> };
-const dataFile = process.env.LOCAL_DATA_FILE || path.join(process.cwd(), "data", "local-store.json");
-
-async function persist(store: StoreData): Promise<void> {
-  await fs.mkdir(path.dirname(dataFile), { recursive: true });
-  const temporary = `${dataFile}.tmp`;
-  await fs.writeFile(temporary, JSON.stringify(store, null, 2), "utf8");
-  await fs.rename(temporary, dataFile);
+async function localStore() {
+  return import("./local-store");
 }
 
 export async function readStore(): Promise<StoreData> {
-  try {
-    const raw = await fs.readFile(/* turbopackIgnore: true */ dataFile, "utf8");
-    const parsed = JSON.parse(raw) as StoreData;
-    parsed.secrets ||= { meta: {}, google: {}, webhookEvents: [] };
-    parsed.secrets.meta ||= {}; parsed.secrets.google ||= {}; parsed.secrets.webhookEvents ||= [];
-    return parsed;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    const seed = createSeedState();
-    await persist(seed);
-    return seed;
-  }
+  const db = await getD1();
+  if (db) return readD1Store(db);
+  return (await localStore()).readLocalStore();
 }
 
 export async function transact<T>(mutation: (store: StoreData) => T | Promise<T>): Promise<T> {
-  const previous = globalStore.__akarinoWriteQueue || Promise.resolve();
-  const operation = previous.catch(() => undefined).then(async () => {
-    const store = await readStore();
-    const result = await mutation(store);
-    store.revision += 1;
-    await persist(store);
-    return result;
-  });
-  globalStore.__akarinoWriteQueue = operation.then(() => undefined, () => undefined);
-  return operation;
+  const db = await getD1();
+  if (db) return transactD1(db, mutation);
+  return (await localStore()).transactLocal(mutation);
 }
 
 export async function getAppState(): Promise<AppState> {
   const store = await readStore();
-  const publicState: Partial<StoreData> = { ...store };
-  delete publicState.secrets;
-  return structuredClone(publicState) as AppState;
+  return publicState(store);
 }
 
 export async function resetDemoStore(): Promise<AppState> {
-  const seed = createSeedState();
-  await persist(seed);
-  return getAppState();
+  const db = await getD1();
+  if (db) return resetD1Store(db);
+  return (await localStore()).resetLocalStore();
 }
 
 export function id(prefix: string): string {
@@ -82,6 +56,6 @@ export function audit(
 }
 
 export function requireRecord<T>(record: T | undefined, label = "السجل"): T {
-  if (!record) throw new Error(`${label} غير موجود أو لا تملك صلاحية الوصول إليه.`);
+  if (!record) throw new Error(`${label} غير موجود أو لم يعد متاحًا. حدّث الصفحة وحاول مرة أخرى.`);
   return record;
 }

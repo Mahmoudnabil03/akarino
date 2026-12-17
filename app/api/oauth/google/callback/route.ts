@@ -1,4 +1,3 @@
-import { google } from "googleapis";
 import { NextRequest, NextResponse } from "next/server";
 import { createGoogleOAuthClient } from "@/server/calendar/google";
 import { encryptToken } from "@/lib/encryption/token";
@@ -15,7 +14,10 @@ export async function GET(request: NextRequest) {
     const client = createGoogleOAuthClient();
     const { tokens } = await client.getToken(code);
     client.setCredentials(tokens);
-    const profile = await google.oauth2({ version: "v2", auth: client }).userinfo.get();
+    if (!tokens.access_token) throw new Error("Google access token missing");
+    const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(12_000) });
+    if (!profileResponse.ok) throw new Error("Google profile request failed");
+    const profile = { data: await profileResponse.json() as { email?: string } };
     await transact((store) => {
       const existing = store.secrets.google[saved.userId];
       const refreshToken = tokens.refresh_token || (existing ? "[existing]" : "");

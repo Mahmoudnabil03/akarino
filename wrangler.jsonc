@@ -1,0 +1,30 @@
+﻿{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "akarino",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": false,
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "akarino-db",
+      "database_id": "0ca34348-211a-45fc-9cdd-b6bb7c631d76",
+      "migrations_dir": "server/db/d1-migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}
+
+

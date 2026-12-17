@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import type ExcelJSType from "exceljs";
 import { Readable } from "node:stream";
 import type { InventoryImportRow, Listing, ListingStatus, ListingType } from "@/server/db/types";
 import { MAX_INVENTORY_ROWS } from "@/lib/constants";
@@ -16,11 +16,11 @@ const aliases: Record<string, string[]> = {
   images: ["image_urls", "images", "روابط الصور"], publicUrl: ["public_url", "رابط الإعلان"],
 };
 
-function cleanCell(value: ExcelJS.CellValue): string {
+function cleanCell(value: ExcelJSType.CellValue): string {
   if (value === null || value === undefined) return "";
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (typeof value === "object") {
-    if ("result" in value && value.result !== undefined) return cleanCell(value.result as ExcelJS.CellValue);
+    if ("result" in value && value.result !== undefined) return cleanCell(value.result as ExcelJSType.CellValue);
     if ("text" in value) return String(value.text);
     if ("richText" in value) return value.richText.map((part) => part.text).join("");
     if ("hyperlink" in value) return String(("text" in value ? value.text : value.hyperlink) || value.hyperlink);
@@ -65,6 +65,7 @@ function comparable(input: Record<string, unknown>): string {
 }
 
 export async function parseInventoryFile(fileName: string, buffer: Buffer, existing: Listing[]): Promise<InventoryImportRow[]> {
+  const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   if (fileName.toLowerCase().endsWith(".csv")) await workbook.csv.read(Readable.from(buffer));
   else await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
@@ -138,6 +139,7 @@ export async function parseInventoryFile(fileName: string, buffer: Buffer, exist
 }
 
 export async function createInventoryTemplate(): Promise<Buffer> {
+  const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Akarino Sales Agent";
   const sheet = workbook.addWorksheet("الوحدات", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
@@ -159,6 +161,7 @@ export async function createInventoryTemplate(): Promise<Buffer> {
 }
 
 export async function createImportErrorReport(rows: InventoryImportRow[]): Promise<Buffer> {
+  const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("نتيجة الاستيراد", { views: [{ rightToLeft: true }] });
   sheet.addRow(["رقم الصف", "كود الوحدة", "النتيجة", "الأخطاء", "البيانات الأصلية"]);
