@@ -1,6 +1,6 @@
 # Production activation checklist
 
-The current Cloudflare deployment uses Workers + D1. See `docs/CLOUDFLARE.md` for the live Worker, database binding, migrations, deploy commands, and verification. The Supabase/Postgres steps below are the alternative managed-hosting path; do not configure both persistence backends for the same environment.
+The current Cloudflare deployment uses Workers + D1 with **Firebase Authentication** for login. See `docs/CLOUDFLARE.md` for the live Worker, database binding, Firebase setup, migrations, deploy commands, and verification. The Supabase/Postgres steps below (including Supabase Auth) are the alternative managed-hosting path; do not configure both persistence/auth backends for the same environment.
 
 ## 1. Managed foundation
 

@@ -58,18 +58,32 @@ The following encrypted Worker secrets were generated and stored through Wrangle
 
 A local backup was written to the ignored file `.env.production.local`. Move these values into the owner's password manager or secret manager, then delete that local backup. Cloudflare cannot display secret values after they are stored, so a lost backup must be handled by rotating the relevant key and reconnecting integrations.
 
+## Firebase Authentication
+
+Production login uses Firebase Authentication (email/password). The browser signs in with the Firebase SDK and sends the resulting ID token to a Server Action, which verifies it statelessly against Google's public X.509 signing certificates (`jose` `importX509` + `jwtVerify`) — no service-account secret is required on the Worker. The verified ID token is stored in the httpOnly `akarino-firebase-session` cookie, and membership is matched by the user's email against the team record in D1.
+
+Enable it by setting these as **build variables** (the `NEXT_PUBLIC_*` values are inlined into the client bundle, so redeploy after changing them):
+
+- `NEXT_PUBLIC_FIREBASE_API_KEY`
+- `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
+- `NEXT_PUBLIC_FIREBASE_PROJECT_ID`
+- optional `FIREBASE_PROJECT_ID` server override
+
+In the Firebase console, enable the Email/Password provider and create each team member's user with the same email used in Akarino's team settings. When Firebase is configured the login form switches from demo mode to Firebase; set `DEMO_MODE=false` to remove demo access entirely.
+
 ## Production initialization
 
-Do not initialize production data while the team still depends on demo accounts. After Supabase Auth is configured:
+Do not initialize production data while the team still depends on demo accounts. After Firebase Auth is configured:
 
 1. Set `ORGANIZATION_NAME`, `ORGANIZATION_PHONE`, `ORGANIZATION_EMAIL`, `PRODUCTION_ADMIN_NAME`, and `PRODUCTION_ADMIN_EMAIL` as build/runtime variables.
-2. Create or invite the matching Supabase Auth user.
-3. Sign in with that production administrator.
-4. Open Settings → Privacy and use “تهيئة مساحة نظيفة” with confirmation `INITIALIZE`.
-5. Export/backup D1 before this destructive replacement.
-6. Import real inventory and add the real team before connecting a customer channel.
+2. Create the matching Firebase Auth user with `PRODUCTION_ADMIN_EMAIL`.
+3. Add that email to the team in Akarino (Settings → Team) with the admin role.
+4. Sign in with that production administrator.
+5. Open Settings → Privacy and use “تهيئة مساحة نظيفة” with confirmation `INITIALIZE`.
+6. Export/backup D1 before this destructive replacement.
+7. Import real inventory and add the real team before connecting a customer channel.
 
-The initialization action replaces demo listings, conversations, leads, drafts, appointments, and notifications with an empty production workspace. It does not create Supabase Auth users by itself.
+The initialization action replaces demo listings, conversations, leads, drafts, appointments, and notifications with an empty production workspace. It does not create Firebase Auth users by itself.
 
 ## Local development
 
@@ -111,14 +125,14 @@ Set public application URLs as **build variables** in Workers Builds (and runtim
 Required only when enabling the corresponding integration:
 
 - `NEXT_PUBLIC_APP_URL=https://akarino.mahmoudnabil03.workers.dev` (or the final custom domain)
-- Supabase Auth URL/anon key, and optional service-role key for team invitations
+- Firebase Auth: `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID` (build variables)
 - `OPENAI_API_KEY`, `AI_MODEL`
 - `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`
 - `TOKEN_ENCRYPTION_KEY`, `YOUTUBE_POLL_CRON_SECRET`
 - Sentry/Trigger.dev credentials as applicable
 
-The deployed demo uses the built-in deterministic agent and demo login. External channel delivery stays disabled until the relevant production credentials and permissions are configured.
+The deployed app uses the built-in deterministic agent. Firebase Auth is implemented and deployed but stays dormant until the Firebase build variables are set; until then the workspace uses demo login. External channel delivery stays disabled until the relevant production credentials and permissions are configured.
 
 ## Verification performed
 
@@ -132,3 +146,5 @@ The deployed demo uses the built-in deterministic agent and demo login. External
 - Arabic/English switch changed the document to `lang=en` and `dir=ltr`.
 - The internal retention endpoint rejects missing credentials and returns a disabled response when `RETENTION_JOB_ENABLED` is not true.
 - The main Worker and jobs Worker are deployed with the Queue producer/consumer bindings.
+- Firebase ID-token verification is unit-tested against a locally generated RSA key and X.509 certificate (valid, expired, wrong-audience, and unknown-key cases).
+- All 41 unit/integration tests and 8 Playwright journeys pass after the Firebase auth refactor; demo login and supervised workflows remain intact.

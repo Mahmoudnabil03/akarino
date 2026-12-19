@@ -18,14 +18,15 @@ No input is required to use the local simulator. Provide the following only when
 - Address visibility rules and public listing URLs where available.
 - Which staff members may change availability and pricing.
 
-## Supabase / deployment
-- Supabase project URL and anon public key for production Auth with Cloudflare D1.
-- Server-only Supabase service-role key only if administrator invitations should be sent automatically.
-- Pooled Postgres `DATABASE_URL` only if the optional Supabase Postgres/Realtime path is selected; it is not required for Cloudflare D1.
+## Firebase Auth / deployment
+- Firebase project with the Email/Password provider enabled.
+- Firebase web client config: `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID` (set as build variables, then redeploy).
+- Each team member's Firebase Auth user created with the same email used in Akarino's team settings.
 - Cloudflare Workers Builds or deployment access for the main Worker and `akarino-production-jobs`.
 - Final custom domain, if the Workers.dev URL is not used.
 - Sentry DSN and optional auth token.
 - A secure secret-generation/management process; do not send production secrets in chat. Enter them directly into the deployment secret manager.
+- Optional: Supabase `DATABASE_URL`/anon key only if the alternative Postgres/Realtime path is selected; not required for Firebase Auth or Cloudflare D1.
 
 ## AI provider
 - Preferred model/provider and server-only API key, or approval to use the included deterministic Arabic engine for the pilot.

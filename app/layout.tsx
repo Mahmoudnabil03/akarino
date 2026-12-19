@@ -2,6 +2,7 @@
 import { Alexandria, IBM_Plex_Sans_Arabic } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
+import { FirebaseSessionSync } from "@/components/auth/firebase-session-sync";
 import { I18nProvider } from "@/components/i18n/i18n-provider";
 import { getLanguage } from "@/lib/i18n/language";
 import { runWithLanguage } from "@/lib/i18n/server-language";
@@ -21,7 +22,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const language = await getLanguage();
   return runWithLanguage(language, () => (
     <html lang={language} dir={language === "ar" ? "rtl" : "ltr"} className={`${alexandria.variable} ${ibmPlex.variable}`}>
-      <body><I18nProvider initialLanguage={language}><ToastProvider>{children}</ToastProvider></I18nProvider></body>
+      <body><FirebaseSessionSync /><I18nProvider initialLanguage={language}><ToastProvider>{children}</ToastProvider></I18nProvider></body>
     </html>
   ));
 }

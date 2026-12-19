@@ -28,11 +28,14 @@ export const env = {
   organizationPhone: process.env.ORGANIZATION_PHONE || "",
   organizationEmail: process.env.ORGANIZATION_EMAIL || "",
   retentionJobEnabled: process.env.RETENTION_JOB_ENABLED === "true",
+  firebaseApiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "",
+  firebaseAuthDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
+  firebaseProjectId: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "",
 };
 
-export const hasSupabaseAuth = Boolean(env.supabaseUrl && env.supabaseAnonKey);
-export const hasSupabase = hasSupabaseAuth;
-export const hasSupabaseAdmin = hasSupabaseAuth && Boolean(env.supabaseServiceKey);
+export const hasFirebaseAuth = Boolean(env.firebaseApiKey && env.firebaseProjectId);
+// Optional Supabase Postgres/Realtime path; not required for Firebase auth or Cloudflare D1.
+export const hasSupabase = Boolean(env.supabaseUrl && env.supabaseAnonKey && env.databaseUrl);
 export const hasMeta = Boolean(env.metaAppId && env.metaAppSecret && env.metaVerifyToken);
 export const hasGoogle = Boolean(env.googleClientId && env.googleClientSecret && env.tokenEncryptionKey);
 export const hasInternalJobsSecret = Boolean(env.internalJobsSecret);

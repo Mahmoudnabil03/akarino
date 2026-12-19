@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
-import { loginAction } from "@/server/actions/auth";
+import { firebaseLoginAction, loginAction } from "@/server/actions/auth";
+import { firebaseConfigured, getFirebaseAuth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { LocalizedTree } from "@/components/i18n/localized-tree";
 
@@ -17,10 +19,24 @@ export function LoginForm({ demoMode = false, demoEmail = "", demoPassword = "" 
 
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setLoading(true); setError("");
-    const result = await loginAction({ email, password });
-    setLoading(false);
-    if (!result.ok) { setError(result.message); return; }
-    router.replace("/today"); router.refresh();
+    try {
+      if (firebaseConfigured) {
+        const auth = getFirebaseAuth();
+        if (!auth) throw new Error("تعذر تهيئة Firebase. حدّث الصفحة وحاول مرة أخرى.");
+        const credential = await signInWithEmailAndPassword(auth, email, password);
+        const idToken = await credential.user.getIdToken();
+        const result = await firebaseLoginAction(idToken);
+        if (!result.ok) { setError(result.message); return; }
+      } else {
+        const result = await loginAction({ email, password });
+        if (!result.ok) { setError(result.message); return; }
+      }
+      router.replace("/today"); router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "تعذر تسجيل الدخول. تحقق من البيانات وحاول مرة أخرى.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return <LocalizedTree><form onSubmit={submit} className="mt-9 space-y-5">

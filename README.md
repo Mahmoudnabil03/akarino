@@ -1,6 +1,6 @@
 # عقارينو — Sales Agent
 
-Arabic-first, supervised omnichannel real-estate sales operations built with Next.js 16, React 19, TypeScript, Tailwind CSS, Radix UI, Drizzle, Supabase, Trigger.dev, Vercel AI SDK, ExcelJS, TanStack Table, and FullCalendar.
+Arabic-first, supervised omnichannel real-estate sales operations built with Next.js 16, React 19, TypeScript, Tailwind CSS, Radix UI, Firebase Auth, Cloudflare D1, Drizzle, Trigger.dev, Vercel AI SDK, ExcelJS, TanStack Table, and FullCalendar.
 
 ## Run the complete local workspace
 
@@ -95,7 +95,7 @@ Copy `.env.example` to `.env.local` only when you are ready to add services. Nev
 
 - **Offline/default:** `DEMO_MODE=true`; all external secrets blank.
 - **AI:** set `OPENAI_API_KEY` and `AI_MODEL`. Without them, the deterministic Arabic engine remains available.
-- **Supabase Auth:** public URL/anon key are sufficient for production login with Cloudflare D1. Add the server-only service-role key only for administrator team invitations. `DATABASE_URL` is needed only for the optional Supabase Postgres deployment and its Realtime hooks.
+- **Firebase Auth:** set `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, and `NEXT_PUBLIC_FIREBASE_PROJECT_ID` as build variables, enable the Email/Password provider, and create each team member's Firebase user with their Akarino email. The Worker verifies Firebase ID tokens statelessly (no service-account secret). Set `DEMO_MODE=false` to remove demo login. Supabase is optional and only needed for the alternative Postgres/Realtime path (`DATABASE_URL`).
 - **Meta:** app ID/secret, webhook verify token, Graph version, public HTTPS app URL, and token encryption key.
 - **Google/YouTube:** OAuth client ID/secret, exact callback URL, Calendar ID, encryption key, and polling secret.
 - **TikTok:** enable only after official capabilities and app-review permissions are granted for the account and region.
@@ -107,7 +107,7 @@ Generate a 32-byte encryption key:
 openssl rand -base64 32
 ```
 
-Only public Supabase URL/anon key, public app URL, and public Sentry DSN may use `NEXT_PUBLIC_`. OAuth access/refresh tokens are encrypted and excluded from the state sent to React.
+Only public Firebase web config, public app URL, and public Sentry DSN may use `NEXT_PUBLIC_`. OAuth access/refresh tokens are encrypted and excluded from the state sent to React.
 
 ## Cloudflare Workers + D1
 

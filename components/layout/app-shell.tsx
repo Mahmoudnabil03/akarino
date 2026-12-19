@@ -13,7 +13,9 @@ import { cn, formatNumber, relativeTime } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { ChannelIcon } from "@/components/ui/channel-icon";
 import { Badge } from "@/components/ui/badge";
+import { signOut } from "firebase/auth";
 import { logoutAction } from "@/server/actions/auth";
+import { firebaseConfigured, getFirebaseAuth } from "@/lib/firebase";
 import { LanguageSwitch } from "@/components/i18n/language-switch";
 import { LocalizedTree } from "@/components/i18n/localized-tree";
 
@@ -60,6 +62,18 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
     return { conversations, listings };
   }, [query, state.conversations, state.contacts, state.listings]);
 
+  async function handleLogout() {
+    try {
+      if (firebaseConfigured) {
+        const auth = getFirebaseAuth();
+        if (auth?.currentUser) await signOut(auth);
+      }
+    } catch {
+      // Continue with the server-side logout even if the Firebase sign-out fails.
+    }
+    await logoutAction();
+  }
+
   function navItem(item: typeof mainNav[number]) {
     const Icon = item.icon;
     const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -103,7 +117,7 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
             <div className="px-3 py-2"><p className="text-sm font-semibold">{user.name}</p><p className="text-xs text-[#63716d]" dir="ltr">{user.email}</p></div><DropdownMenu.Separator className="dropdown-separator" />
             <DropdownMenu.Item asChild><Link href="/settings?tab=organization" className="dropdown-item"><Settings size={16} />إعدادات المنظمة</Link></DropdownMenu.Item>
             <DropdownMenu.Item asChild><Link href="/settings?tab=privacy" className="dropdown-item"><ShieldCheck size={16} />البيانات والخصوصية</Link></DropdownMenu.Item>
-            <DropdownMenu.Separator className="dropdown-separator" /><DropdownMenu.Item className="dropdown-item text-[#a13e3e]" onSelect={() => void logoutAction()}><LogOut size={16} />تسجيل الخروج</DropdownMenu.Item>
+            <DropdownMenu.Separator className="dropdown-separator" /><DropdownMenu.Item className="dropdown-item text-[#a13e3e]" onSelect={() => void handleLogout()}><LogOut size={16} />تسجيل الخروج</DropdownMenu.Item>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
       </header>
