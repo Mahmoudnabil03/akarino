@@ -7,7 +7,10 @@
   "upload_source_maps": false,
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://akarino.mahmoudnabil03.workers.dev",
-    "FIREBASE_PROJECT_ID": "akarino"
+    "FIREBASE_PROJECT_ID": "akarino",
+    "DEMO_MODE": "false",
+    "PRODUCTION_ADMIN_EMAIL": "mahmoudnabil03@gmail.com",
+    "PRODUCTION_ADMIN_NAME": "Mahmoud Nabil"
   },
   "workers_dev": true,
   "preview_urls": false,
