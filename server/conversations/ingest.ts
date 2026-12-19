@@ -14,8 +14,11 @@ export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promi
     }
     let conversation = store.conversations.find((item) => item.provider === event.provider && item.externalThreadId === event.externalThreadId && item.type === event.type);
     if (!conversation) {
-      conversation = { id: id("conv"), organizationId: store.organization.id, contactId: contact.id, provider: event.provider, type: event.type, externalThreadId: event.externalThreadId, status: "open", aiMode: "supervised", unread: 0, version: 0, lastMessageAt: event.sentAt, replyWindowEndsAt: event.type === "private" ? new Date(Date.now() + 23 * 3600000).toISOString() : undefined, createdAt: event.sentAt };
+      conversation = { id: id("conv"), organizationId: store.organization.id, contactId: contact.id, provider: event.provider, type: event.type, externalThreadId: event.externalThreadId, externalAccountId: event.externalAccountId || undefined, status: "open", aiMode: "supervised", unread: 0, version: 0, lastMessageAt: event.sentAt, replyWindowEndsAt: event.type === "private" ? new Date(Date.now() + 23 * 3600000).toISOString() : undefined, createdAt: event.sentAt };
       store.conversations.unshift(conversation);
+    } else if (event.externalAccountId && !conversation.externalAccountId) {
+      // Backfill the business/account identifier (e.g. WhatsApp phone_number_id) needed for outbound sends.
+      conversation.externalAccountId = event.externalAccountId;
     }
     store.drafts.filter((draft) => draft.conversationId === conversation!.id && draft.status === "pending").forEach((draft) => { draft.status = "stale"; });
     const message = { id: id("msg"), organizationId: store.organization.id, conversationId: conversation.id, externalId: event.externalMessageId, direction: "incoming" as const, kind: "text" as const, text: event.text, delivery: "received" as const, createdAt: event.sentAt };

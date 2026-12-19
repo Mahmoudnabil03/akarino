@@ -2,9 +2,31 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import type { ChannelAdapter, OutboundRequest, OutboundResult } from "../types";
 
-export function verifyMetaSignature(rawBody: string, signature: string | null): boolean {
-  if (!env.metaAppSecret || !signature?.startsWith("sha256=")) return false;
-  const expected = `sha256=${createHmac("sha256", env.metaAppSecret).update(rawBody).digest("hex")}`;
+export type MetaPlatform = "whatsapp" | "messenger" | "instagram";
+
+// Determines the platform from the payload's `object` field rather than the request URL,
+// so one endpoint can correctly serve WhatsApp, Messenger, and Instagram.
+export function detectMetaPlatform(payload: unknown): MetaPlatform | null {
+  if (!payload || typeof payload !== "object") return null;
+  const object = (payload as { object?: string }).object;
+  if (object === "whatsapp_business_account") return "whatsapp";
+  if (object === "instagram") return "instagram";
+  if (object === "page") return "messenger";
+  return null;
+}
+
+// Payload protection uses the app secret. Instagram may live under a separate Meta app, so it
+// uses INSTAGRAM_APP_SECRET when configured and otherwise reuses META_APP_SECRET. WhatsApp and
+// Messenger always use META_APP_SECRET. The shared verify token is subscription config, not a secret.
+export function metaAppSecretFor(platform: MetaPlatform | null): string {
+  if (platform === "instagram" && env.instagramAppSecret) return env.instagramAppSecret;
+  return env.metaAppSecret;
+}
+
+export function verifyMetaSignature(rawBody: string, signature: string | null, secret?: string): boolean {
+  const key = secret ?? env.metaAppSecret;
+  if (!key || !signature?.startsWith("sha256=")) return false;
+  const expected = `sha256=${createHmac("sha256", key).update(rawBody).digest("hex")}`;
   const receivedBuffer = Buffer.from(signature);
   const expectedBuffer = Buffer.from(expected);
   return receivedBuffer.length === expectedBuffer.length && timingSafeEqual(receivedBuffer, expectedBuffer);
@@ -34,5 +56,28 @@ async function sendMeta(request: OutboundRequest): Promise<OutboundResult> {
   }
 }
 
+// WhatsApp Cloud API sends via POST /{phone_number_id}/messages. recipientId carries the
+// business phone_number_id captured from the inbound webhook metadata.
+async function sendWhatsApp(request: OutboundRequest): Promise<OutboundResult> {
+  if (!request.accessToken) return { state: "failed", error: "قناة WhatsApp غير متصلة. أضف رمز وصول WhatsApp Cloud API من الإعدادات.", retryable: false };
+  if (!request.recipientId) return { state: "failed", error: "معرف رقم WhatsApp (phone_number_id) غير متاح لهذه المحادثة.", retryable: false };
+  try {
+    const response = await fetch(`https://graph.facebook.com/${env.metaGraphVersion}/${request.recipientId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${request.accessToken}` },
+      body: JSON.stringify({ messaging_product: "whatsapp", to: request.threadId, type: "text", text: { body: request.text } }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    const payload = await response.json() as { messages?: Array<{ id?: string }>; error?: { message?: string; code?: number } };
+    const externalId = payload.messages?.[0]?.id;
+    if (!response.ok || !externalId) return { state: "failed", error: payload.error?.message || "رفض WhatsApp طلب الإرسال.", retryable: response.status >= 500 };
+    return { state: "sent", externalId, providerResponse: JSON.stringify({ id: externalId }) };
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") return { state: "uncertain", providerResponse: "انتهت مهلة الشبكة؛ تحقق من القناة قبل إعادة المحاولة." };
+    return { state: "failed", error: "تعذر الوصول إلى WhatsApp. لم يتم تأكيد الإرسال.", retryable: true };
+  }
+}
+
 export const messengerAdapter: ChannelAdapter = { provider: "messenger", send: sendMeta };
 export const instagramAdapter: ChannelAdapter = { provider: "instagram", send: sendMeta };
+export const whatsappAdapter: ChannelAdapter = { provider: "whatsapp", send: sendWhatsApp };

@@ -56,7 +56,7 @@ export function relativeTime(value: string): string {
 }
 
 export const providerLabels: Record<Provider, string> = {
-  simulator: "المحاكي", messenger: "Messenger", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube",
+  simulator: "المحاكي", whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube",
 };
 
 export const listingStatusLabels: Record<ListingStatus, string> = {

@@ -20,6 +20,8 @@ export interface OutboundRequest {
   type: ConversationType;
   idempotencyKey: string;
   accessToken?: string;
+  // Recipient/business identifier required by some providers (e.g. WhatsApp Cloud API phone_number_id).
+  recipientId?: string;
 }
 
 export type OutboundResult =

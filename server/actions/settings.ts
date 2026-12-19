@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { env } from "@/lib/env";
+import { encryptToken } from "@/lib/encryption/token";
 import { requireUser } from "@/server/auth/session";
 import { audit, id, now, readStore, requireRecord, resetDemoStore, resetProductionStore, transact } from "@/server/db/repository";
-import type { Provider, Role } from "@/server/db/types";
+import type { ChannelConnection, Provider, Role } from "@/server/db/types";
 import { actionError, actionOk, type ActionResult } from "./result";
 
 const organizationSchema = z.object({ name: z.string().trim().min(2).max(120), phone: z.string().max(40), email: z.string().email(), timezone: z.string().min(1), start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/), retentionDays: z.coerce.number().int().min(30).max(3650) });
@@ -68,6 +69,40 @@ export async function disconnectChannelAction(provider: Provider): Promise<Actio
       audit(store, { actorId: user.id, action: "channel.disconnected", entityType: "channel", entityId: channel.id, metadata: { provider } });
     });
     revalidatePath("/settings"); revalidatePath("/today"); return actionOk("فُصلت القناة وحُذف رمزها المخزن.");
+  } catch (error) { return actionError(error); }
+}
+
+// WhatsApp Cloud API uses a pasted System-user token (not the Facebook Page OAuth flow used by
+// Messenger/Instagram). The token and phone_number_id are validated against Graph before storage.
+export async function connectWhatsAppAction(input: { accessToken: string; phoneNumberId: string }): Promise<ActionResult> {
+  try {
+    const user = await requireUser(["admin"]);
+    const values = z.object({ accessToken: z.string().trim().min(20).max(2000), phoneNumberId: z.string().trim().regex(/^\d{6,20}$/) }).parse(input);
+    let displayName = "";
+    try {
+      const response = await fetch(`https://graph.facebook.com/${env.metaGraphVersion}/${values.phoneNumberId}?${new URLSearchParams({ fields: "display_phone_number,verified_name", access_token: values.accessToken })}`, { signal: AbortSignal.timeout(12_000) });
+      const payload = await response.json() as { display_phone_number?: string; verified_name?: string; error?: { message?: string } };
+      if (!response.ok) throw new Error(payload.error?.message || "رفض Graph API الرمز أو معرّف الرقم.");
+      displayName = payload.verified_name || payload.display_phone_number || values.phoneNumberId;
+    } catch (error) {
+      if (error instanceof Error && error.name !== "FetchError") throw error;
+      throw new Error("تعذر التحقق من الرمز لدى Meta. تحقق من الشبكة وأعد المحاولة.");
+    }
+    await transact((store) => {
+      let channel = store.channels.find((item) => item.provider === "whatsapp");
+      if (!channel) {
+        channel = { id: id("channel"), organizationId: store.organization.id, provider: "whatsapp", accountName: "WhatsApp", status: "disconnected", capabilities: ["رسائل خاصة", "ردود نصية"], detail: "أضف رمز WhatsApp Cloud API ومعرّف رقم الهاتف من الإعدادات، ثم فعّل webhook الاستقبال المشترك." };
+        store.channels.push(channel);
+      }
+      const wa: ChannelConnection = channel;
+      store.secrets.meta[wa.id] = { encryptedToken: encryptToken(values.accessToken) };
+      wa.status = "connected"; wa.lastSyncAt = now();
+      wa.accountName = displayName;
+      wa.detail = "تم الربط عبر WhatsApp Cloud API. تأكد من تفعيل webhook الاستقبال واختبار رسالة من رقم مصرّح به.";
+      audit(store, { actorId: user.id, action: "whatsapp.connected", entityType: "channel", entityId: wa.id, metadata: { provider: "whatsapp", phoneNumberId: values.phoneNumberId } });
+    });
+    revalidatePath("/settings"); revalidatePath("/today");
+    return actionOk("تم ربط WhatsApp بنجاح. فعّل webhook الاستقبال من لوحة Meta ثم أرسل رسالة اختبار.");
   } catch (error) { return actionError(error); }
 }
 

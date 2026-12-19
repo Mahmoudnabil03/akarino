@@ -898,6 +898,22 @@
   "ملاحظات داخلية": "Internal notes",
   "موافقة مسجلة": "Consent recorded",
   "نسخة من المعرفة المعتمدة": "A version of the approved knowledge",
-  "يتطلب منح API رسمي": "Requires official API approval"
+  "يتطلب منح API رسمي": "Requires official API approval",
+
+  // WhatsApp Cloud API integration
+  "أضف رمز WhatsApp Cloud API ومعرّف رقم الهاتف من الإعدادات، ثم فعّل webhook الاستقبال المشترك.": "Add the WhatsApp Cloud API token and phone number ID from Settings, then enable the shared inbound webhook.",
+  "يلزم إضافة رمز WhatsApp Cloud API ومعرّف رقم الهاتف من إعدادات Meta.": "The WhatsApp Cloud API token and phone number ID from the Meta dashboard are required.",
+  "تم الربط عبر WhatsApp Cloud API. تأكد من تفعيل webhook الاستقبال واختبار رسالة من رقم مصرّح به.": "Connected via WhatsApp Cloud API. Make sure the inbound webhook is enabled and test with a message from an authorized number.",
+  "تم ربط WhatsApp بنجاح. فعّل webhook الاستقبال من لوحة Meta ثم أرسل رسالة اختبار.": "WhatsApp connected successfully. Enable the inbound webhook from the Meta dashboard, then send a test message.",
+  "تعذر التحقق من الرمز لدى Meta. تحقق من الشبكة وأعد المحاولة.": "Could not verify the token with Meta. Check your connection and try again.",
+  "ربط WhatsApp": "Connect WhatsApp",
+  "ربط WhatsApp Cloud API": "Connect WhatsApp Cloud API",
+  "من لوحة Meta افتح تطبيقك ← WhatsApp ← API Setup وانسخ رمز الوصول الدائم ومعرّف رقم الهاتف.": "In the Meta dashboard, open your app ← WhatsApp ← API Setup and copy the permanent access token and phone number ID.",
+  "رمز الوصول (System user token)": "Access token (System user token)",
+  "رمز دائم من System user في Meta؛ يُخزَّن مشفرًا ولا يظهر للواجهة.": "A permanent token from a Meta System user; stored encrypted and never shown in the UI.",
+  "معرّف رقم الهاتف (phone_number_id)": "Phone number ID (phone_number_id)",
+  "يظهر بجانب رقم الهاتف في صفحة API Setup.": "Shown next to the phone number on the API Setup page.",
+  "ربط القناة": "Connect channel",
+  "Meta — WhatsApp / Messenger / Instagram (عنوان واحد مشترك)": "Meta — WhatsApp / Messenger / Instagram (one shared URL)"
 };
 

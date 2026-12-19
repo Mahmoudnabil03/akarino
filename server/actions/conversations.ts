@@ -74,7 +74,7 @@ export async function regenerateDraftAction(conversationId: string): Promise<Act
 }
 
 function accessTokenFor(store: StoreData, request: OutboundRequest, userId: string): string | undefined {
-  if (request.provider === "messenger" || request.provider === "instagram") {
+  if (request.provider === "messenger" || request.provider === "instagram" || request.provider === "whatsapp") {
     const channel = store.channels.find((item) => item.provider === request.provider);
     const encrypted = channel ? store.secrets.meta[channel.id]?.encryptedToken : undefined;
     return encrypted ? decryptToken(encrypted) : undefined;
@@ -130,7 +130,7 @@ export async function approveDraftAction(draftId: string, finalText: string): Pr
       conversation.unread = 0;
       audit(store, { actorId: user.id, action: `reply.${draft.reviewerAction}`, entityType: "reply_draft", entityId: draft.id, metadata: { conversationId: conversation.id, outboundId } });
       const encryptedStore = store;
-      return { conversation, request: { provider: conversation.provider, threadId: conversation.externalThreadId, text: finalText.trim(), type: conversation.type, idempotencyKey: draft.id, accessToken: accessTokenFor(encryptedStore, { provider: conversation.provider } as OutboundRequest, user.id) } satisfies OutboundRequest };
+      return { conversation, request: { provider: conversation.provider, threadId: conversation.externalThreadId, text: finalText.trim(), type: conversation.type, idempotencyKey: draft.id, accessToken: accessTokenFor(encryptedStore, { provider: conversation.provider } as OutboundRequest, user.id), recipientId: conversation.externalAccountId } satisfies OutboundRequest };
     });
     if (prepared.request.provider === "youtube") {
       const { getValidGoogleAccessToken } = await import("@/server/calendar/google");
@@ -216,7 +216,7 @@ export async function sendManualReplyAction(conversationId: string, text: string
       if (!capability.supported) throw new Error(capability.reason);
       const message = { id: id("outbound"), organizationId: store.organization.id, conversationId, direction: "outgoing" as const, kind: "text" as const, text: text.trim(), authorId: user.id, delivery: "pending" as const, createdAt: now() };
       store.messages.push(message); outboundId = message.id;
-      return { provider: conversation.provider, threadId: conversation.externalThreadId, text: text.trim(), type: conversation.type, idempotencyKey: message.id, accessToken: accessTokenFor(store, { provider: conversation.provider } as OutboundRequest, user.id) } satisfies OutboundRequest;
+      return { provider: conversation.provider, threadId: conversation.externalThreadId, text: text.trim(), type: conversation.type, idempotencyKey: message.id, accessToken: accessTokenFor(store, { provider: conversation.provider } as OutboundRequest, user.id), recipientId: conversation.externalAccountId } satisfies OutboundRequest;
     });
     if (request.provider === "youtube") {
       const { getValidGoogleAccessToken } = await import("@/server/calendar/google");

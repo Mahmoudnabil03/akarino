@@ -26,6 +26,7 @@ export function createProductionStore(): StoreData {
     users: [admin],
     channels: [
       { id: "channel-sim", organizationId: ORG, provider: "simulator", accountName: "محاكي عقارينو", status: "connected", capabilities: ["رسائل خاصة", "تعليقات عامة", "ردود نصية"], detail: "المحاكي متاح للاختبار الداخلي فقط." },
+      { id: "channel-wa", organizationId: ORG, provider: "whatsapp", accountName: "WhatsApp", status: "disconnected", capabilities: ["رسائل خاصة", "ردود نصية"], detail: "أضف رمز WhatsApp Cloud API ومعرّف رقم الهاتف من الإعدادات، ثم فعّل webhook الاستقبال المشترك." },
       { id: "channel-meta", organizationId: ORG, provider: "messenger", accountName: "Messenger", status: "disconnected", capabilities: ["رسائل خاصة", "ردود نصية"], detail: "اربط صفحة فيسبوك عبر Meta OAuth ثم فعّل webhook الاستقبال." },
       { id: "channel-ig", organizationId: ORG, provider: "instagram", accountName: "Instagram", status: "disconnected", capabilities: ["رسائل خاصة", "تعليقات عامة"], detail: "اربط حساب Instagram الاحترافي المرتبط بالصفحة." },
       { id: "channel-yt", organizationId: ORG, provider: "youtube", accountName: "YouTube", status: "disconnected", capabilities: ["تعليقات عامة", "ردود عامة"], detail: "اربط Google لتفعيل قراءة تعليقات YouTube والرد عليها." },

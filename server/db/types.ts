@@ -1,5 +1,5 @@
 export type Role = "admin" | "manager" | "agent";
-export type Provider = "simulator" | "messenger" | "instagram" | "tiktok" | "youtube";
+export type Provider = "simulator" | "whatsapp" | "messenger" | "instagram" | "tiktok" | "youtube";
 export type ConversationType = "private" | "comment";
 export type AiMode = "supervised" | "human" | "paused";
 export type ListingType = "rent" | "sale";
@@ -101,6 +101,7 @@ export interface Conversation {
   provider: Provider;
   type: ConversationType;
   externalThreadId: string;
+  externalAccountId?: string;
   subject?: string;
   status: "open" | "waiting_review" | "resolved";
   aiMode: AiMode;

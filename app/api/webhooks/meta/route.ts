@@ -1,6 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
-import { verifyMetaSignature } from "@/server/channels/meta";
+import { detectMetaPlatform, metaAppSecretFor, verifyMetaSignature } from "@/server/channels/meta";
 import { normalizeMetaPayload } from "@/server/channels/meta/normalize";
 import { ingestNormalizedIncoming, markWebhookProcessed } from "@/server/conversations/ingest";
 import { id, now, transact } from "@/server/db/repository";
@@ -8,15 +8,26 @@ import { enqueueWebhookMessages } from "@/server/integrations/webhook-queue";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  if (params.get("hub.mode") === "subscribe" && params.get("hub.verify_token") === env.metaVerifyToken && env.metaVerifyToken) return new Response(params.get("hub.challenge") || "", { status: 200, headers: { "Content-Type": "text/plain" } });
+  const mode = params.get("hub.mode");
+  const token = params.get("hub.verify_token");
+  const challenge = params.get("hub.challenge");
+  if (mode === "subscribe" && token && env.metaVerifyToken && token === env.metaVerifyToken) {
+    console.log("Meta webhook verification succeeded (shared verify token)");
+    return new Response(challenge || "", { status: 200, headers: { "Content-Type": "text/plain" } });
+  }
   return new Response("Verification failed", { status: 403 });
 }
 
 export async function POST(request: NextRequest) {
   const raw = await request.text();
-  if (!verifyMetaSignature(raw, request.headers.get("x-hub-signature-256"))) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-  let payload: unknown;
-  try { payload = JSON.parse(raw); } catch { return NextResponse.json({ error: "Invalid JSON" }, { status: 400 }); }
+  // Determine the platform from the payload (not the URL) so the correct app secret is used,
+  // then verify the X-Hub-Signature-256 HMAC over the raw body before trusting any event.
+  let payload: unknown = null;
+  let parseError = false;
+  try { payload = JSON.parse(raw); } catch { parseError = true; }
+  const platform = detectMetaPlatform(payload);
+  if (!verifyMetaSignature(raw, request.headers.get("x-hub-signature-256"), metaAppSecretFor(platform))) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  if (parseError) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   const events = normalizeMetaPayload(payload);
   const eventIds = events.length ? events.map((event) => event.eventId) : [`meta-${Buffer.from(raw).toString("base64").slice(0, 80)}`];
   const accepted = await transact((store) => {

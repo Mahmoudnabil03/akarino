@@ -152,6 +152,7 @@ export function createSeedState(): StoreData {
     users: demoUsers,
     channels: [
       { id: "channel-sim", organizationId: ORG, provider: "simulator", accountName: "محاكي عقارينو", status: "connected", capabilities: ["رسائل خاصة", "تعليقات عامة", "ردود نصية"], lastSyncAt: atOffset(-1), detail: "جاهز لاختبار رحلة العميل كاملة من دون حسابات خارجية." },
+      { id: "channel-wa", organizationId: ORG, provider: "whatsapp", accountName: "WhatsApp", status: "disconnected", capabilities: ["رسائل خاصة", "ردود نصية"], detail: "يلزم إضافة رمز WhatsApp Cloud API ومعرّف رقم الهاتف من إعدادات Meta." },
       { id: "channel-meta", organizationId: ORG, provider: "messenger", accountName: "Akarino Properties", status: "attention", capabilities: ["رسائل خاصة", "ردود نصية وصور"], lastSyncAt: atOffset(-120), detail: "يلزم إضافة مفاتيح تطبيق Meta وربط صفحة فيسبوك." },
       { id: "channel-ig", organizationId: ORG, provider: "instagram", accountName: "@akarino.properties", status: "disconnected", capabilities: ["رسائل خاصة", "تعليقات عامة"], detail: "يلزم ربط حساب Instagram الاحترافي المرتبط بالصفحة." },
       { id: "channel-yt", organizationId: ORG, provider: "youtube", accountName: "Akarino Real Estate", status: "disconnected", capabilities: ["تعليقات عامة", "ردود عامة", "تحويل لمحادثة خاصة"], detail: "اربط Google لتفعيل قراءة تعليقات YouTube والرد عليها. الرسائل الخاصة غير مدعومة." },

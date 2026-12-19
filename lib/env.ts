@@ -10,7 +10,11 @@ export const env = {
   aiModel: process.env.AI_MODEL || "gpt-4.1-mini",
   metaAppId: process.env.META_APP_ID || "",
   metaAppSecret: process.env.META_APP_SECRET || "",
-  metaVerifyToken: process.env.META_WEBHOOK_VERIFY_TOKEN || "",
+  // Shared webhook verify token for WhatsApp + Messenger + Instagram. META_VERIFY_TOKEN is
+  // canonical; META_WEBHOOK_VERIFY_TOKEN is kept as a backward-compatible fallback.
+  metaVerifyToken: process.env.META_VERIFY_TOKEN || process.env.META_WEBHOOK_VERIFY_TOKEN || "",
+  // Optional separate app secret when Instagram runs under its own Meta app; otherwise Instagram reuses META_APP_SECRET.
+  instagramAppSecret: process.env.INSTAGRAM_APP_SECRET || "",
   metaGraphVersion: process.env.META_GRAPH_VERSION || "v24.0",
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
