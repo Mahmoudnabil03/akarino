@@ -1,5 +1,28 @@
 ﻿import { english } from "./english";
+import { phrases } from "./phrases";
 import type { Language } from "./types";
+
+// Arabic letter class used for word-boundary lookarounds so replacements never fire
+// inside a longer Arabic word (e.g. "و" within "مسؤول", or "بيع" within "مبيعات").
+const AR = "[\\u0600-\\u06FF]";
+const arabicPresent = /[\u0600-\u06FF]/;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// One lazily-compiled, longest-first, word-boundary-aware alternation regex. Building a
+// single regex on first use (not at module load) keeps this work out of Worker startup and
+// is faster per string than hundreds of individual patterns.
+let combinedPhrases: RegExp | null = null;
+function getCombinedPhrases(): RegExp {
+  if (!combinedPhrases) {
+    const ordered = Object.entries(phrases).sort((a, b) => b[0].length - a[0].length);
+    combinedPhrases = new RegExp(`(?<!${AR})(?:${ordered.map(([arabic]) => escapeRegExp(arabic)).join("|")})(?!${AR})`, "g");
+  }
+  return combinedPhrases;
+}
+
+function applyPhrases(text: string): string {
+  return text.replace(getCombinedPhrases(), (match) => phrases[match] ?? match);
+}
 
 const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
 const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
@@ -31,53 +54,60 @@ function dynamicEnglish(value: string): string {
   let text = value.trim();
   if (!text) return value;
 
+  // Whole-string numeric patterns. "$1" preserves the captured number.
   const exactDynamic: Array<[RegExp, string]> = [
-    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*د(?:قيقة)?$/i, " min ago"],
-    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*س(?:اعة)?$/i, " hr ago"],
-    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*يوم$/i, " day ago"],
-    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*أيام$/i, " days ago"],
+    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*د(?:قيقة)?$/i, "$1 min ago"],
+    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*دقائق$/i, "$1 min ago"],
+    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*س(?:اعة)?$/i, "$1 hr ago"],
+    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*ساعات$/i, "$1 hr ago"],
+    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*يوم$/i, "$1 day ago"],
+    [/^منذ\s+([0-9٠-٩۰-۹]+)\s*أيام$/i, "$1 days ago"],
     [/^منذ\s+لحظات?$/i, "Just now"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*محادثات?$/i, " conversations"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*محادثة$/i, " conversation"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*مسودات?$/i, " drafts"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*مسودة$/i, " draft"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*نتائج?$/i, " results"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*نتيجة$/i, " result"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*عملاء?$/i, " leads"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*وحدات?$/i, " listings"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*وحدة$/i, " listing"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*مواعيد?$/i, " appointments"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*موعد$/i, " appointment"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*رسائل?$/i, " messages"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*رسالة$/i, " message"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*تعليقات?$/i, " comments"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*تعليق$/i, " comment"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*غرف?$/i, " rooms"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*غرفة$/i, " room"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*حمام(?:ات)?$/i, " baths"],
-    [/^ثقة\s*([0-9٠-٩۰-۹]+)\s*%$/i, "% confidence"],
-    [/^ثقة\s*([0-9٠-٩۰-۹]+)\s*٪$/i, "% confidence"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*محادثات?$/i, "$1 conversations"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*محادثة$/i, "$1 conversation"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*مسودات?$/i, "$1 drafts"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*مسودة$/i, "$1 draft"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*نتائج?$/i, "$1 results"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*نتيجة$/i, "$1 result"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*عملاء?$/i, "$1 leads"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*وحدات?$/i, "$1 listings"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*وحدة$/i, "$1 listing"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*مواعيد?$/i, "$1 appointments"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*موعد$/i, "$1 appointment"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*رسائل?$/i, "$1 messages"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*رسالة$/i, "$1 message"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*تعليقات?$/i, "$1 comments"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*تعليق$/i, "$1 comment"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*غرف?$/i, "$1 rooms"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*غرفة$/i, "$1 room"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*حمام(?:ات)?$/i, "$1 baths"],
+    [/^ثقة\s*([0-9٠-٩۰-۹]+)\s*%$/i, "$1% confidence"],
+    [/^ثقة\s*([0-9٠-٩۰-۹]+)\s*٪$/i, "$1% confidence"],
   ];
   for (const [pattern, replacement] of exactDynamic) {
     if (pattern.test(text)) return latinDigits(text.replace(pattern, replacement));
   }
 
-  text = text.replace(/ثقة\s*([0-9٠-٩۰-۹]+)\s*[٪%]/g, "% confidence");
-  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*دقيقة/g, " min ago");
-  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*دقائق/g, " min ago");
-  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*ساعة/g, " hr ago");
-  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*ساعات/g, " hr ago");
-  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*يوم/g, " days ago");
-  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*أيام/g, " days ago");
+  text = text.replace(/ثقة\s*([0-9٠-٩۰-۹]+)\s*[٪%]/g, "$1% confidence");
+  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*دقيقة/g, "$1 min ago");
+  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*دقائق/g, "$1 min ago");
+  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*ساعة/g, "$1 hr ago");
+  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*ساعات/g, "$1 hr ago");
+  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*يوم/g, "$1 days ago");
+  text = text.replace(/منذ\s+([0-9٠-٩۰-۹]+)\s*أيام/g, "$1 days ago");
   text = text.replace(/منذ\s+لحظات?/g, "Just now");
-  text = text.replace(/\bص\s*$/g, "AM");
-  text = text.replace(/\bم\s*$/g, "PM");
-  text = text.replace(/(^|\s)ص(?=\s|$|:)/g, "");
-  text = text.replace(/(^|\s)م(?=\s|$|:)/g, "");
+  text = text.replace(/(^|\s)ص(?=\s|$|:)/g, "$1AM");
+  text = text.replace(/(^|\s)م(?=\s|$|:)/g, "$1PM");
 
-  Object.entries(weekdays).forEach(([ar, en]) => { text = text.replace(new RegExp(ar, "g"), en); });
-  Object.entries(months).forEach(([ar, en]) => { text = text.replace(new RegExp(ar, "g"), en); });
-  fragments.forEach(([pattern, replacement]) => { text = text.replace(pattern, replacement); });
+  // Translate general text via the word-boundary phrase dictionary before the narrower
+  // fragment/count rules so full phrases (e.g. "تقسيط متاح", "غير مفروشة") win over single words.
+  if (arabicPresent.test(text)) text = applyPhrases(text);
+
+  Object.entries(weekdays).forEach(([ar, en]) => { text = text.replace(new RegExp(`(?<!${AR})${escapeRegExp(ar)}(?!${AR})`, "g"), en); });
+  Object.entries(months).forEach(([ar, en]) => { text = text.replace(new RegExp(`(?<!${AR})${escapeRegExp(ar)}(?!${AR})`, "g"), en); });
+  fragments.forEach(([pattern, replacement]) => {
+    text = text.replace(new RegExp(`(?<!${AR})(?:${pattern.source})(?!${AR})`, "g"), replacement);
+  });
 
   text = text.replace(/([0-9٠-٩۰-۹,٬]+)\s+محادثات?/g, (_m, n) => latinDigits(n) + " conversations");
   text = text.replace(/([0-9٠-٩۰-۹,٬]+)\s+مسودات?/g, (_m, n) => latinDigits(n) + " drafts");
@@ -91,6 +121,9 @@ function dynamicEnglish(value: string): string {
 
   text = latinDigits(text);
   text = text.replace(/\s+،/g, ",").replace(/،/g, ",").replace(/؛/g, ";");
+  // Fallback: translate any remaining Arabic via the word-boundary phrase dictionary so the
+  // English UI is not left with stray Arabic words. Only runs when Arabic would remain.
+  if (arabicPresent.test(text)) text = applyPhrases(text).replace(/\s{2,}/g, " ").trim();
   return text;
 }
 

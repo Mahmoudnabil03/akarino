@@ -14,7 +14,11 @@ export function localizeReactNode(node: ReactNode, language: Language): ReactNod
   if (element.props && typeof element.props === "object" && "data-no-translate" in element.props && element.props["data-no-translate"]) return node;
   const props: Record<string, unknown> = { ...(element.props as Record<string, unknown>) };
   Object.entries(props).forEach(([key, value]) => {
-    if (localizedProps.has(key) && typeof value === "string") props[key] = translateText(value, language);
+    if (key === "children" || key === "key" || key === "ref") return;
+    if (localizedProps.has(key) && typeof value === "string") { props[key] = translateText(value, language); return; }
+    // Recurse into ReactNode-valued props (e.g. PageHeader `actions`, Modal `footer`, icons)
+    // so JSX passed as a prop is translated too, not just children.
+    if (Array.isArray(value) || isValidElement(value)) props[key] = localizeReactNode(value as ReactNode, language);
   });
   if (props.dir === "rtl") props.dir = "ltr";
   if ("children" in props) props.children = localizeReactNode(props.children as ReactNode, language);
