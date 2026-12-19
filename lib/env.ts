@@ -33,7 +33,9 @@ export const env = {
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "",
 };
 
-export const hasFirebaseAuth = Boolean(env.firebaseApiKey && env.firebaseProjectId);
+// Server-side verification only needs the project ID (issuer/audience); the public web
+// API key is used by the browser SDK, not by the Worker.
+export const hasFirebaseAuth = Boolean(env.firebaseProjectId);
 // Optional Supabase Postgres/Realtime path; not required for Firebase auth or Cloudflare D1.
 export const hasSupabase = Boolean(env.supabaseUrl && env.supabaseAnonKey && env.databaseUrl);
 export const hasMeta = Boolean(env.metaAppId && env.metaAppSecret && env.metaVerifyToken);

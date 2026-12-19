@@ -62,14 +62,11 @@ A local backup was written to the ignored file `.env.production.local`. Move the
 
 Production login uses Firebase Authentication (email/password). The browser signs in with the Firebase SDK and sends the resulting ID token to a Server Action, which verifies it statelessly against Google's public X.509 signing certificates (`jose` `importX509` + `jwtVerify`) — no service-account secret is required on the Worker. The verified ID token is stored in the httpOnly `akarino-firebase-session` cookie, and membership is matched by the user's email against the team record in D1.
 
-Enable it by setting these as **build variables** (the `NEXT_PUBLIC_*` values are inlined into the client bundle, so redeploy after changing them):
+Current status: **live**. The Firebase project is `akarino` with the Email/Password provider enabled. The public web config is embedded in `lib/firebase.ts` (overridable via `NEXT_PUBLIC_FIREBASE_*` environment variables), and `FIREBASE_PROJECT_ID=akarino` is set as a Worker variable so the server can verify tokens. The login form uses Firebase when `hasFirebaseAuth` is true and falls back to demo login otherwise.
 
-- `NEXT_PUBLIC_FIREBASE_API_KEY`
-- `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
-- `NEXT_PUBLIC_FIREBASE_PROJECT_ID`
-- optional `FIREBASE_PROJECT_ID` server override
+A bootstrap administrator (`admin@akarino.demo`) was created in Firebase to match the seeded D1 admin so login works immediately. **This uses the known demo password and must be replaced:** create a dedicated administrator account with a strong password (or your own email added to the Akarino team), then set `DEMO_MODE=false` and redeploy to remove demo access entirely.
 
-In the Firebase console, enable the Email/Password provider and create each team member's user with the same email used in Akarino's team settings. When Firebase is configured the login form switches from demo mode to Firebase; set `DEMO_MODE=false` to remove demo access entirely.
+To point the app at a different project, override `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, and `NEXT_PUBLIC_FIREBASE_PROJECT_ID` as build variables and redeploy (the `NEXT_PUBLIC_*` values are inlined into the client bundle). Each team member must have a Firebase Auth user whose email matches their Akarino team email.
 
 ## Production initialization
 

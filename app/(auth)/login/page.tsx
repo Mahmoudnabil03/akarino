@@ -15,7 +15,7 @@ export default async function LoginPage() {
       <div className="w-full max-w-[430px]">
         <div className="mb-12 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="brand-mark" aria-hidden="true"><i className="!bg-[#88b9ab]" /><i /><i className="!bg-[#247568]" /></span><span><span className="block font-display text-[26px] font-semibold text-[#173f3b]">عقارينو</span><span className="block text-xs text-[#63716d]">مكتب المبيعات العقارية</span></span></div><LanguageSwitch /></div>
         <h1 className="text-[30px] leading-[1.45]">أهلًا بعودتك.</h1><p className="mt-3 text-[15px] text-[#63716d]">سجّل الدخول لمراجعة الردود، متابعة العملاء، وإدارة معاينات فريقك.</p>
-        <LoginForm demoMode={demoMode} demoEmail="admin@akarino.demo" demoPassword={env.demoPassword} />
+        <LoginForm demoMode={demoMode} demoEmail={demoMode ? "admin@akarino.demo" : ""} demoPassword={demoMode ? env.demoPassword : ""} firebaseEnabled={hasFirebaseAuth} />
         <div className="mt-8 flex items-center justify-center gap-2 text-xs text-[#63716d]"><span className="h-1.5 w-1.5 rounded-full bg-[#247568]" />اتصال آمن · بياناتك داخل منظمتك فقط</div>
       </div>
     </section>

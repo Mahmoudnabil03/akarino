@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { firebaseLoginAction, loginAction } from "@/server/actions/auth";
-import { firebaseConfigured, getFirebaseAuth } from "@/lib/firebase";
+import { getFirebaseAuth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { LocalizedTree } from "@/components/i18n/localized-tree";
 
-export function LoginForm({ demoMode = false, demoEmail = "", demoPassword = "" }: { demoMode?: boolean; demoEmail?: string; demoPassword?: string }) {
+export function LoginForm({ demoMode = false, demoEmail = "", demoPassword = "", firebaseEnabled = false }: { demoMode?: boolean; demoEmail?: string; demoPassword?: string; firebaseEnabled?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState(demoMode ? demoEmail : "");
   const [password, setPassword] = useState(demoMode ? demoPassword : "");
@@ -20,7 +20,7 @@ export function LoginForm({ demoMode = false, demoEmail = "", demoPassword = "" 
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setLoading(true); setError("");
     try {
-      if (firebaseConfigured) {
+      if (firebaseEnabled) {
         const auth = getFirebaseAuth();
         if (!auth) throw new Error("تعذر تهيئة Firebase. حدّث الصفحة وحاول مرة أخرى.");
         const credential = await signInWithEmailAndPassword(auth, email, password);
