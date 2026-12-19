@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { env, hasFirebaseAuth } from "@/lib/env";
 import { verifyFirebaseIdToken } from "@/server/auth/firebase";
+import { buildBootstrapAdmin } from "@/server/auth/bootstrap-admin";
 import { DEMO_SESSION_COOKIE, FIREBASE_SESSION_COOKIE } from "@/server/auth/session";
-import { readStore } from "@/server/db/repository";
+import { audit, readStore, transact } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
 
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
@@ -38,6 +39,38 @@ export async function firebaseLoginAction(idToken: string): Promise<ActionResult
     const cookieStore = await cookies();
     cookieStore.set(FIREBASE_SESSION_COOKIE, idToken, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 });
     return actionOk("تم تسجيل الدخول.");
+  } catch (error) { return actionError(error); }
+}
+
+// Google sign-in. Existing members log in normally; a brand-new user becomes the
+// super admin only by supplying the correct ADMIN_SETUP_CODE (one-time bootstrap).
+export async function firebaseGoogleAuthAction(idToken: string, setupCode = ""): Promise<ActionResult> {
+  try {
+    if (!hasFirebaseAuth) return { ok: false, message: "Firebase Authentication غير مفعّل في هذه البيئة." };
+    const session = await verifyFirebaseIdToken(idToken);
+    if (!session?.email) return { ok: false, message: "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول." };
+    const email = session.email.toLowerCase();
+    const store = await readStore();
+    const existing = store.users.find((item) => item.email.toLowerCase() === email);
+    const cookieStore = await cookies();
+    const establish = (message: string) => {
+      cookieStore.set(FIREBASE_SESSION_COOKIE, idToken, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 });
+      return actionOk(message);
+    };
+    if (existing) {
+      if (!existing.active) return { ok: false, message: "تم تعطيل هذا الحساب. تواصل مع مدير النظام." };
+      return establish("تم تسجيل الدخول.");
+    }
+    if (!env.adminSetupCode || setupCode !== env.adminSetupCode) {
+      return { ok: false, message: "هذا البريد غير مسجل في فريق عقارينو. أدخل رمز إعداد مدير النظام لإنشاء حساب مدير، أو تواصل مع المدير." };
+    }
+    const member = buildBootstrapAdmin(session, store.organization.id);
+    await transact((current) => {
+      if (current.users.some((item) => item.email.toLowerCase() === email)) return;
+      current.users.push(member);
+      audit(current, { actorId: member.id, action: "auth.google_admin_bootstrap", entityType: "user", entityId: member.id, metadata: { email: member.email, provider: "google" } });
+    });
+    return establish("تم إنشاء حساب مدير النظام وتسجيل الدخول.");
   } catch (error) { return actionError(error); }
 }
 

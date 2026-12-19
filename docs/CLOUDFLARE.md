@@ -68,6 +68,17 @@ A bootstrap administrator (`admin@akarino.demo`) was created in Firebase to matc
 
 To point the app at a different project, override `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, and `NEXT_PUBLIC_FIREBASE_PROJECT_ID` as build variables and redeploy (the `NEXT_PUBLIC_*` values are inlined into the client bundle). Each team member must have a Firebase Auth user whose email matches their Akarino team email.
 
+### Google sign-in and super-admin bootstrap
+
+The login page also offers **Continue with Google** (`signInWithPopup` + `GoogleAuthProvider`). One-time Firebase console setup is required (these cannot be done from code):
+
+1. **Enable the provider:** Firebase console → project `akarino` → **Authentication → Sign-in method → Google → Enable**.
+2. **Authorize the domain:** **Authentication → Settings → Authorized domains** → add `akarino.mahmoudnabil03.workers.dev` (and any custom domain). Without this, the popup fails with `auth/unauthorized-domain`.
+
+Self-serve super admin: a brand-new Google user is **not** admitted automatically. They become the super admin only by entering the `ADMIN_SETUP_CODE` secret in the "Admin setup code" field during Google sign-in. `firebaseGoogleAuthAction` verifies the ID token, and if the email is new and the code matches, it creates an active D1 team member with the `admin` role and signs them in. Existing members simply log in. With `ADMIN_SETUP_CODE` blank, code-based registration is disabled and admins must add members manually (Settings → Team).
+
+`ADMIN_SETUP_CODE` is stored as an encrypted Worker secret. Rotate or clear it after the first admin is created to prevent further code-based signups.
+
 ## Production initialization
 
 Do not initialize production data while the team still depends on demo accounts. After Firebase Auth is configured:
