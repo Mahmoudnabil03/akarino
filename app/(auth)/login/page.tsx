@@ -16,6 +16,7 @@ export default async function LoginPage() {
         <div className="mb-12 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="brand-mark" aria-hidden="true"><i className="!bg-[#88b9ab]" /><i /><i className="!bg-[#247568]" /></span><span><span className="block font-display text-[26px] font-semibold text-[#173f3b]">عقارينو</span><span className="block text-xs text-[#63716d]">مكتب المبيعات العقارية</span></span></div><LanguageSwitch /></div>
         <h1 className="text-[30px] leading-[1.45]">أهلًا بعودتك.</h1><p className="mt-3 text-[15px] text-[#63716d]">سجّل الدخول لمراجعة الردود، متابعة العملاء، وإدارة معاينات فريقك.</p>
         <LoginForm demoMode={demoMode} demoEmail={demoMode ? "admin@akarino.demo" : ""} demoPassword={demoMode ? env.demoPassword : ""} firebaseEnabled={hasFirebaseAuth} />
+        {hasFirebaseAuth && <p className="mt-6 text-center text-sm text-[#63716d]">جديد على عقارينو؟ <a href="/signup" className="font-semibold text-[#247568] underline">إنشاء حساب عبر Google</a></p>}
         <div className="mt-8 flex items-center justify-center gap-2 text-xs text-[#63716d]"><span className="h-1.5 w-1.5 rounded-full bg-[#247568]" />اتصال آمن · بياناتك داخل منظمتك فقط</div>
         <div className="mt-3 flex items-center justify-center gap-4 text-xs text-[#63716d]"><a href="/privacy" className="underline">سياسة الخصوصية</a><a href="/terms" className="underline">شروط الاستخدام</a></div>
       </div>

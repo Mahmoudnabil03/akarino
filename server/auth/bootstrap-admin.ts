@@ -17,3 +17,21 @@ export function buildBootstrapAdmin(session: { email: string; name?: string }, o
     active: true,
   };
 }
+
+// Builds an inactive team record from a Google sign-up request. The member stays inactive
+// (and cannot access the workspace) until an admin approves them in Settings → Team.
+export function buildPendingMember(session: { email: string; name?: string }, organizationId: string, requestedAt: string): User {
+  const displayName = session.name?.trim() || session.email.split("@")[0] || "عضو جديد";
+  const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join(" ");
+  return {
+    id: `user-${randomUUID()}`,
+    organizationId,
+    name: displayName,
+    email: session.email.toLowerCase(),
+    role: "agent",
+    title: "مسؤول مبيعات",
+    initials,
+    active: false,
+    requestedAt,
+  };
+}

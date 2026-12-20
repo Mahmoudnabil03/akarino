@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { env, hasFirebaseAuth } from "@/lib/env";
 import { verifyFirebaseIdToken } from "@/server/auth/firebase";
-import { buildBootstrapAdmin } from "@/server/auth/bootstrap-admin";
+import { buildBootstrapAdmin, buildPendingMember } from "@/server/auth/bootstrap-admin";
 import { DEMO_SESSION_COOKIE, FIREBASE_SESSION_COOKIE } from "@/server/auth/session";
-import { audit, readStore, transact } from "@/server/db/repository";
+import { audit, id, now, readStore, transact } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
 
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
@@ -58,11 +58,13 @@ export async function firebaseGoogleAuthAction(idToken: string, setupCode = ""):
       return actionOk(message);
     };
     if (existing) {
-      if (!existing.active) return { ok: false, message: "تم تعطيل هذا الحساب. تواصل مع مدير النظام." };
+      if (!existing.active) {
+        return { ok: false, message: existing.requestedAt ? "طلب انضمامك قيد المراجعة من مدير النظام. سجّل الدخول بعد الموافقة عليه." : "تم تعطيل هذا الحساب. تواصل مع مدير النظام." };
+      }
       return establish("تم تسجيل الدخول.");
     }
     if (!env.adminSetupCode || setupCode !== env.adminSetupCode) {
-      return { ok: false, message: "هذا البريد غير مسجل في فريق عقارينو. أدخل رمز إعداد مدير النظام لإنشاء حساب مدير، أو تواصل مع المدير." };
+      return { ok: false, message: "هذا البريد غير مسجل في فريق عقارينو. أنشئ حسابًا جديدًا من صفحة إنشاء الحساب للانضمام إلى الفريق، أو تواصل مع المدير." };
     }
     const member = buildBootstrapAdmin(session, store.organization.id);
     await transact((current) => {
@@ -71,6 +73,48 @@ export async function firebaseGoogleAuthAction(idToken: string, setupCode = ""):
       audit(current, { actorId: member.id, action: "auth.google_admin_bootstrap", entityType: "user", entityId: member.id, metadata: { email: member.email, provider: "google" } });
     });
     return establish("تم إنشاء حساب مدير النظام وتسجيل الدخول.");
+  } catch (error) { return actionError(error); }
+}
+
+// Google sign-up for team members. Existing active members are signed in directly; a new
+// Google account creates a pending (inactive) team member plus an admin notification. Once an
+// admin approves the request in Settings → Team, the member can sign in with Google.
+export async function firebaseGoogleSignUpAction(idToken: string): Promise<ActionResult> {
+  try {
+    if (!hasFirebaseAuth) return { ok: false, message: "Firebase Authentication غير مفعّل في هذه البيئة." };
+    const session = await verifyFirebaseIdToken(idToken);
+    if (!session?.email) return { ok: false, message: "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول." };
+    const email = session.email.toLowerCase();
+    const outcome = await transact((store) => {
+      const existing = store.users.find((item) => item.email.toLowerCase() === email);
+      if (existing) {
+        if (existing.active) return "active" as const;
+        if (existing.requestedAt) return "pending" as const;
+        return "disabled" as const;
+      }
+      const timestamp = now();
+      const member = buildPendingMember({ email, name: session.name }, store.organization.id, timestamp);
+      store.users.push(member);
+      store.notifications.unshift({
+        id: id("notice"),
+        organizationId: store.organization.id,
+        title: "طلب انضمام جديد",
+        detail: `${member.name} · ${email}`,
+        kind: "review",
+        href: "/settings?tab=team",
+        read: false,
+        createdAt: timestamp,
+      });
+      audit(store, { actorId: member.id, action: "team.join_requested", entityType: "user", entityId: member.id, metadata: { email, name: member.name, provider: "google" } });
+      return "created" as const;
+    });
+    if (outcome === "disabled") return { ok: false, message: "تم تعطيل هذا الحساب. تواصل مع مدير النظام." };
+    if (outcome === "active") {
+      const cookieStore = await cookies();
+      cookieStore.set(FIREBASE_SESSION_COOKIE, idToken, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 });
+      return actionOk("تم تسجيل الدخول.", "active");
+    }
+    return actionOk("تم إرسال طلب الانضمام. سيظهر بريدك لمدير النظام للموافقة عليه، وبعدها يمكنك تسجيل الدخول.", "pending");
   } catch (error) { return actionError(error); }
 }
 

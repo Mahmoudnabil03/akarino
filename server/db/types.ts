@@ -32,6 +32,9 @@ export interface User {
   title: string;
   initials: string;
   active: boolean;
+  // Set when someone requests access through the public sign-up page. Cleared once an admin
+  // approves the request, so the team list can tell pending requests apart from disabled members.
+  requestedAt?: string;
 }
 
 export interface ChannelConnection {

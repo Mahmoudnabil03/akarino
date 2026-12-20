@@ -35,7 +35,16 @@ export async function addTeamMemberAction(input: { name: string; email: string; 
     const user = await requireUser(["admin"]);
     const values = z.object({ name: z.string().trim().min(3), email: z.string().email(), role: z.enum(["admin", "manager", "agent"]), title: z.string().trim().min(2).max(100) }).parse(input);
     await transact((store) => {
-      if (store.users.some((item) => item.email.toLowerCase() === values.email.toLowerCase())) throw new Error("البريد مسجل بالفعل في الفريق.");
+      const existing = store.users.find((item) => item.email.toLowerCase() === values.email.toLowerCase());
+      if (existing?.requestedAt && !existing.active) {
+        // An admin adding the same email manually approves the pending Google request.
+        existing.name = values.name; existing.role = values.role; existing.title = values.title;
+        existing.initials = values.name.split(" ").slice(0, 2).map((part) => part[0]).join(" ");
+        existing.active = true; delete existing.requestedAt;
+        audit(store, { actorId: user.id, action: "team.member_approved", entityType: "user", entityId: existing.id, metadata: { role: existing.role, email: existing.email, via: "manual_add" } });
+        return;
+      }
+      if (existing) throw new Error("البريد مسجل بالفعل في الفريق.");
       const member = { id: id("user"), organizationId: store.organization.id, ...values, initials: values.name.split(" ").slice(0, 2).map((part) => part[0]).join(" "), active: true };
       store.users.push(member); audit(store, { actorId: user.id, action: "team.member_added", entityType: "user", entityId: member.id, metadata: { role: member.role, email: member.email } });
     });
@@ -55,6 +64,40 @@ export async function toggleTeamMemberAction(userId: string): Promise<ActionResu
       member.active = !member.active; audit(store, { actorId: actor.id, action: member.active ? "team.member_enabled" : "team.member_disabled", entityType: "user", entityId: member.id, metadata: {} });
     });
     revalidatePath("/settings"); return actionOk("تم تحديث حالة العضو.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function approveTeamMemberAction(userId: string, role: Role = "agent"): Promise<ActionResult> {
+  try {
+    const actor = await requireUser(["admin"]);
+    const values = z.object({ userId: z.string().min(1), role: z.enum(["admin", "manager", "agent"]) }).parse({ userId, role });
+    await transact((store) => {
+      const member = requireRecord(store.users.find((item) => item.id === values.userId), "طلب الانضمام");
+      if (!member.requestedAt || member.active) throw new Error("طلب الانضمام غير متاح للموافقة.");
+      const titles: Record<Role, string> = { admin: "مدير النظام", manager: "مدير مبيعات", agent: "مسؤول مبيعات" };
+      member.role = values.role;
+      member.title = titles[values.role];
+      member.active = true;
+      delete member.requestedAt;
+      audit(store, { actorId: actor.id, action: "team.member_approved", entityType: "user", entityId: member.id, metadata: { role: member.role, email: member.email } });
+    });
+    revalidatePath("/settings"); revalidatePath("/today");
+    return actionOk("تمت الموافقة على العضو. يمكنه الآن تسجيل الدخول عبر Google.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function rejectTeamMemberAction(userId: string): Promise<ActionResult> {
+  try {
+    const actor = await requireUser(["admin"]);
+    const values = z.object({ userId: z.string().min(1) }).parse({ userId });
+    await transact((store) => {
+      const member = requireRecord(store.users.find((item) => item.id === values.userId), "طلب الانضمام");
+      if (!member.requestedAt || member.active) throw new Error("طلب الانضمام غير متاح للرفض.");
+      store.users = store.users.filter((item) => item.id !== member.id);
+      audit(store, { actorId: actor.id, action: "team.join_rejected", entityType: "user", entityId: member.id, metadata: { email: member.email } });
+    });
+    revalidatePath("/settings");
+    return actionOk("تم رفض طلب الانضمام وحذفه من قائمة الفريق.");
   } catch (error) { return actionError(error); }
 }
 

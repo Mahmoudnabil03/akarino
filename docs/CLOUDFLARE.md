@@ -77,6 +77,16 @@ The login page also offers **Continue with Google** (`signInWithPopup` + `Google
 
 Self-serve super admin: a brand-new Google user is **not** admitted automatically. They become the super admin only by entering the `ADMIN_SETUP_CODE` secret in the "Admin setup code" field during Google sign-in. `firebaseGoogleAuthAction` verifies the ID token, and if the email is new and the code matches, it creates an active D1 team member with the `admin` role and signs them in. Existing members simply log in. With `ADMIN_SETUP_CODE` blank, code-based registration is disabled and admins must add members manually (Settings → Team).
 
+### Google sign-up and join requests
+
+The public **`/signup`** page lets team members request access with Google (`firebaseGoogleSignUpAction`). After Firebase verifies the Google ID token:
+
+- A **new email** creates an inactive pending team member (`requestedAt` set, `active: false`), posts an in-app notification for admins, and writes a `team.join_requested` audit entry. The user is told to wait for approval and cannot enter the workspace yet.
+- An **already active** email is signed in directly (same as Google login).
+- A **pending** or **disabled** email is rejected with a clear status message.
+
+Admins approve or reject requests in **Settings → Team → Join requests**, choosing the role at approval time (`approveTeamMemberAction` / `rejectTeamMemberAction`). The same page includes a search box to find any member or pending request by email or name. Approving activates the member, clears `requestedAt`, and lets them sign in with Google immediately. Meanwhile, the login Google button still supports the one-time `ADMIN_SETUP_CODE` bootstrap for the first admin.
+
 `ADMIN_SETUP_CODE` is stored as an encrypted Worker secret. Rotate or clear it after the first admin is created to prevent further code-based signups.
 
 ## Production initialization
