@@ -379,6 +379,7 @@
   "مصدر الحقيقة": "Source of truth",
   "سجل التدقيق": "Audit log",
   "سياسة الخصوصية": "Privacy policy",
+  "شروط الاستخدام": "Terms of use",
   "فريق العمل": "Team members",
   "الأدوار": "Roles",
   "الصلاحيات": "Permissions",
