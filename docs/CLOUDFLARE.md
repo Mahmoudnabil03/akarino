@@ -79,13 +79,15 @@ Self-serve super admin: a brand-new Google user is **not** admitted automaticall
 
 ### Google sign-up and join requests
 
-The public **`/signup`** page lets team members request access with Google (`firebaseGoogleSignUpAction`). After Firebase verifies the Google ID token:
+The public **`/signup`** page lets team members request access either with **Google** (`firebaseGoogleSignUpAction`) or with **email + password** (`createUserWithEmailAndPassword` → `firebaseEmailSignUpAction`). Both paths verify the Firebase ID token server-side and share the same join-request flow:
 
 - A **new email** creates an inactive pending team member (`requestedAt` set, `active: false`), posts an in-app notification for admins, and writes a `team.join_requested` audit entry. The user is told to wait for approval and cannot enter the workspace yet.
-- An **already active** email is signed in directly (same as Google login).
+- An **already active** email is signed in directly (same as login).
 - A **pending** or **disabled** email is rejected with a clear status message.
+- Email/password sign-up asks for the full name (Firebase email tokens carry no `name` claim) and uses it for the pending member record.
+- If the Firebase email account already exists, the form tries signing in with the entered password and routes through the same flow; a wrong password returns a clear "already registered" message.
 
-Admins approve or reject requests in **Settings → Team → Join requests**, choosing the role at approval time (`approveTeamMemberAction` / `rejectTeamMemberAction`). The same page includes a search box to find any member or pending request by email or name. Approving activates the member, clears `requestedAt`, and lets them sign in with Google immediately. Meanwhile, the login Google button still supports the one-time `ADMIN_SETUP_CODE` bootstrap for the first admin.
+Admins approve or reject requests in **Settings → Team → Join requests**, choosing the role at approval time (`approveTeamMemberAction` / `rejectTeamMemberAction`). The same page includes a search box to find any member or pending request by email or name. Approving activates the member, clears `requestedAt`, and lets them sign in with Google or email/password immediately. Meanwhile, the login Google button still supports the one-time `ADMIN_SETUP_CODE` bootstrap for the first admin.
 
 `ADMIN_SETUP_CODE` is stored as an encrypted Worker secret. Rotate or clear it after the first admin is created to prevent further code-based signups.
 

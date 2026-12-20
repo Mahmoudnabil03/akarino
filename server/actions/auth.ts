@@ -34,8 +34,9 @@ export async function firebaseLoginAction(idToken: string): Promise<ActionResult
     const session = await verifyFirebaseIdToken(idToken);
     if (!session?.email) return { ok: false, message: "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول." };
     const store = await readStore();
-    const user = store.users.find((item) => item.email.toLowerCase() === session.email.toLowerCase() && item.active);
-    if (!user) return { ok: false, message: "هذا البريد غير مسجل في فريق عقارينو. تواصل مع مدير النظام لإضافته." };
+    const account = store.users.find((item) => item.email.toLowerCase() === session.email.toLowerCase());
+    if (!account) return { ok: false, message: "هذا البريد غير مسجل في فريق عقارينو. تواصل مع مدير النظام لإضافته." };
+    if (!account.active) return { ok: false, message: account.requestedAt ? "طلب انضمامك قيد المراجعة من مدير النظام. سجّل الدخول بعد الموافقة عليه." : "تم تعطيل هذا الحساب. تواصل مع مدير النظام." };
     const cookieStore = await cookies();
     cookieStore.set(FIREBASE_SESSION_COOKIE, idToken, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 });
     return actionOk("تم تسجيل الدخول.");
@@ -76,15 +77,16 @@ export async function firebaseGoogleAuthAction(idToken: string, setupCode = ""):
   } catch (error) { return actionError(error); }
 }
 
-// Google sign-up for team members. Existing active members are signed in directly; a new
-// Google account creates a pending (inactive) team member plus an admin notification. Once an
-// admin approves the request in Settings → Team, the member can sign in with Google.
-export async function firebaseGoogleSignUpAction(idToken: string): Promise<ActionResult> {
+// Shared team sign-up flow for Google and email/password accounts. Existing active members are
+// signed in directly; a new account creates a pending (inactive) team member plus an admin
+// notification. Once an admin approves the request in Settings → Team, the member can sign in.
+async function processTeamSignUp(idToken: string, options: { displayName?: string; provider: "google" | "password" }): Promise<ActionResult> {
   try {
     if (!hasFirebaseAuth) return { ok: false, message: "Firebase Authentication غير مفعّل في هذه البيئة." };
     const session = await verifyFirebaseIdToken(idToken);
     if (!session?.email) return { ok: false, message: "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول." };
     const email = session.email.toLowerCase();
+    const displayName = options.displayName?.trim() || session.name;
     const outcome = await transact((store) => {
       const existing = store.users.find((item) => item.email.toLowerCase() === email);
       if (existing) {
@@ -93,7 +95,7 @@ export async function firebaseGoogleSignUpAction(idToken: string): Promise<Actio
         return "disabled" as const;
       }
       const timestamp = now();
-      const member = buildPendingMember({ email, name: session.name }, store.organization.id, timestamp);
+      const member = buildPendingMember({ email, name: displayName }, store.organization.id, timestamp);
       store.users.push(member);
       store.notifications.unshift({
         id: id("notice"),
@@ -105,7 +107,7 @@ export async function firebaseGoogleSignUpAction(idToken: string): Promise<Actio
         read: false,
         createdAt: timestamp,
       });
-      audit(store, { actorId: member.id, action: "team.join_requested", entityType: "user", entityId: member.id, metadata: { email, name: member.name, provider: "google" } });
+      audit(store, { actorId: member.id, action: "team.join_requested", entityType: "user", entityId: member.id, metadata: { email, name: member.name, provider: options.provider } });
       return "created" as const;
     });
     if (outcome === "disabled") return { ok: false, message: "تم تعطيل هذا الحساب. تواصل مع مدير النظام." };
@@ -114,8 +116,23 @@ export async function firebaseGoogleSignUpAction(idToken: string): Promise<Actio
       cookieStore.set(FIREBASE_SESSION_COOKIE, idToken, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 });
       return actionOk("تم تسجيل الدخول.", "active");
     }
-    return actionOk("تم إرسال طلب الانضمام. سيظهر بريدك لمدير النظام للموافقة عليه، وبعدها يمكنك تسجيل الدخول.", "pending");
+    return actionOk(options.provider === "password"
+      ? "تم إرسال طلب الانضمام. سيظهر بريدك لمدير النظام للموافقة عليه، وبعدها يمكنك تسجيل الدخول بالبريد وكلمة المرور."
+      : "تم إرسال طلب الانضمام. سيظهر بريدك لمدير النظام للموافقة عليه، وبعدها يمكنك تسجيل الدخول.", "pending");
   } catch (error) { return actionError(error); }
+}
+
+// Google sign-up for team members.
+export async function firebaseGoogleSignUpAction(idToken: string): Promise<ActionResult> {
+  return processTeamSignUp(idToken, { provider: "google" });
+}
+
+// Email/password sign-up for team members. The display name comes from the sign-up form because
+// Firebase email/password ID tokens do not carry a `name` claim.
+export async function firebaseEmailSignUpAction(idToken: string, name: string): Promise<ActionResult> {
+  const parsed = z.string().trim().min(2).max(80).safeParse(name);
+  if (!parsed.success) return { ok: false, message: "اكتب اسمك الكامل (حرفان على الأقل)." };
+  return processTeamSignUp(idToken, { displayName: parsed.data, provider: "password" });
 }
 
 export async function logoutAction(): Promise<void> {
