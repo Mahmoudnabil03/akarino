@@ -32,6 +32,49 @@ export function verifyMetaSignature(rawBody: string, signature: string | null, s
   return receivedBuffer.length === expectedBuffer.length && timingSafeEqual(receivedBuffer, expectedBuffer);
 }
 
+function base64UrlDecodeToBuffer(value: string): Buffer {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return Buffer.from(normalized + "=".repeat((4 - (normalized.length % 4)) % 4), "base64");
+}
+
+// Parses and verifies a Meta signed_request (used by the data-deletion and deauthorize callbacks).
+// The format is <base64url(payload)>.<base64url(HMAC-SHA256(appSecret, payload))>, but some Meta
+// flows send the signature first, and some tooling hex-encodes the signature; all variants are
+// accepted as long as the HMAC verifies in constant time against the app secret.
+export function parseMetaSignedRequest(signedRequest: string, secret?: string): { userId: string } | null {
+  const key = secret ?? env.metaAppSecret;
+  if (!key || typeof signedRequest !== "string") return null;
+  const parts = signedRequest.trim().split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const candidates: Array<[string, string]> = [[parts[0], parts[1]], [parts[1], parts[0]]];
+  for (const [signaturePart, payloadPart] of candidates) {
+    let payloadJson: string;
+    try {
+      payloadJson = base64UrlDecodeToBuffer(payloadPart).toString("utf8");
+    } catch {
+      continue;
+    }
+    let payload: { user_id?: string | number };
+    try {
+      payload = JSON.parse(payloadJson);
+    } catch {
+      continue;
+    }
+    const expectedRaw = createHmac("sha256", key).update(payloadPart).digest();
+    const expectedHex = createHmac("sha256", key).update(payloadPart).digest("hex");
+    const receivedCandidates = [base64UrlDecodeToBuffer(signaturePart), Buffer.from(signaturePart, "utf8")];
+    for (const received of receivedCandidates) {
+      const matchesRaw = received.length === expectedRaw.length && timingSafeEqual(received, expectedRaw);
+      const matchesHex = received.length === expectedHex.length && timingSafeEqual(received, Buffer.from(expectedHex, "utf8"));
+      if (matchesRaw || matchesHex) {
+        const userId = payload.user_id !== undefined ? String(payload.user_id) : "";
+        return userId ? { userId } : null;
+      }
+    }
+  }
+  return null;
+}
+
 async function sendMeta(request: OutboundRequest): Promise<OutboundResult> {
   if (!request.accessToken) return { state: "failed", error: "قناة Meta غير متصلة. أضف رمز وصول الصفحة من الإعدادات.", retryable: false };
   const isComment = request.type === "comment";

@@ -17,6 +17,14 @@ export async function GET(request: NextRequest) {
     const longLivedResponse = await fetch(`https://graph.facebook.com/${env.metaGraphVersion}/oauth/access_token?${new URLSearchParams({ grant_type: "fb_exchange_token", client_id: env.metaAppId, client_secret: env.metaAppSecret, fb_exchange_token: shortLived.access_token })}`);
     const longLived = await longLivedResponse.json() as { access_token?: string; expires_in?: number };
     if (!longLived.access_token) throw new Error("Meta long-lived token failed");
+    // Record which Facebook user authorized the connection so Meta data-deletion callbacks can
+    // disconnect exactly the links that user created.
+    let connectedByFbUserId: string | undefined;
+    try {
+      const meResponse = await fetch(`https://graph.facebook.com/${env.metaGraphVersion}/me?fields=id`, { headers: { Authorization: `Bearer ${longLived.access_token}` }, signal: AbortSignal.timeout(10_000) });
+      const me = await meResponse.json() as { id?: string };
+      if (me.id) connectedByFbUserId = String(me.id);
+    } catch { /* non-fatal: deletion callback simply will not match this connection */ }
     const pagesResponse = await fetch(`https://graph.facebook.com/${env.metaGraphVersion}/me/accounts?${new URLSearchParams({ fields: "id,name,access_token,instagram_business_account{id,username}", access_token: longLived.access_token })}`);
     const pages = await pagesResponse.json() as { data?: Array<{ id: string; name: string; access_token: string; instagram_business_account?: { id: string; username?: string } }> };
     const page = saved.provider === "instagram" ? pages.data?.find((item) => item.instagram_business_account) : pages.data?.[0];
@@ -24,7 +32,7 @@ export async function GET(request: NextRequest) {
     await transact((store) => {
       const channel = store.channels.find((item) => item.provider === saved.provider);
       if (!channel) throw new Error("Channel not found");
-      store.secrets.meta[channel.id] = { encryptedToken: encryptToken(page.access_token), expiresAt: longLived.expires_in ? new Date(Date.now() + longLived.expires_in * 1000).toISOString() : undefined };
+      store.secrets.meta[channel.id] = { encryptedToken: encryptToken(page.access_token), expiresAt: longLived.expires_in ? new Date(Date.now() + longLived.expires_in * 1000).toISOString() : undefined, connectedByFbUserId };
       channel.status = "connected"; channel.lastSyncAt = now();
       channel.accountName = saved.provider === "instagram" ? `@${page.instagram_business_account?.username || page.name}` : page.name;
       channel.detail = "تم الربط عبر OAuth. فعّل عنوان الـ webhook في لوحة Meta ثم اختبر بحساب مصرّح.";

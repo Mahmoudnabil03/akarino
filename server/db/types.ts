@@ -354,7 +354,7 @@ export interface WebhookEventRecord {
 }
 
 export interface PrivateIntegrationState {
-  meta: Record<string, { encryptedToken: string; expiresAt?: string }>;
+  meta: Record<string, { encryptedToken: string; expiresAt?: string; connectedByFbUserId?: string }>;
   google: Record<string, { encryptedRefreshToken: string; encryptedAccessToken?: string; expiryDate?: number }>;
   webhookEvents: WebhookEventRecord[];
 }

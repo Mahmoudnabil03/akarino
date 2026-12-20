@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { env } from "@/lib/env";
-import { detectMetaPlatform, metaAppSecretFor, verifyMetaSignature } from "@/server/channels/meta";
+import { detectMetaPlatform, metaAppSecretFor, parseMetaSignedRequest, verifyMetaSignature } from "@/server/channels/meta";
 import { normalizeMetaPayload } from "@/server/channels/meta/normalize";
 import { providerCapability, replyWindowState } from "@/server/ai/guardrails/policies";
 import { createSeedState } from "@/server/db/seed";
@@ -46,6 +46,22 @@ describe("channel verification and capabilities", () => {
     env.instagramAppSecret = "";
     expect(metaAppSecretFor("instagram")).toBe("main-secret");
     expect(metaAppSecretFor(null)).toBe("main-secret");
+  });
+  it("parses and verifies Meta signed_request payloads in both orderings and encodings", () => {
+    env.metaAppSecret = "test-secret";
+    const payload = Buffer.from(JSON.stringify({ user_id: "1234567", algorithm: "SHA256", issued_at: 1700000000 })).toString("base64url");
+    const rawSig = createHmac("sha256", env.metaAppSecret).update(payload).digest("base64url");
+    const hexSig = createHmac("sha256", env.metaAppSecret).update(payload).digest("hex");
+    // Canonical Meta ordering (signature first) and the reversed ordering are both accepted.
+    expect(parseMetaSignedRequest(`${rawSig}.${payload}`)).toEqual({ userId: "1234567" });
+    expect(parseMetaSignedRequest(`${payload}.${rawSig}`)).toEqual({ userId: "1234567" });
+    // Hex-encoded signatures are accepted too.
+    expect(parseMetaSignedRequest(`${hexSig}.${payload}`)).toEqual({ userId: "1234567" });
+    // Tampered signature or payload is rejected; unknown payloads are rejected.
+    expect(parseMetaSignedRequest(`invalid.${payload}`)).toBeNull();
+    const otherPayload = Buffer.from(JSON.stringify({ user_id: "999" })).toString("base64url");
+    expect(parseMetaSignedRequest(`${rawSig}.${otherPayload}`)).toBeNull();
+    expect(parseMetaSignedRequest("no-dot-here")).toBeNull();
   });
   it("verifies a WhatsApp payload against the main app secret and rejects the wrong secret", () => {
     env.metaAppSecret = "main-secret"; env.instagramAppSecret = "ig-secret";
