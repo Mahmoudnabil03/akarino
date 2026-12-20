@@ -8,6 +8,12 @@
   "vars": {
     "APP_URL": "https://akarino.mahmoudnabil03.workers.dev"
   },
+  "services": [
+    {
+      "binding": "AKARINO",
+      "service": "akarino"
+    }
+  ],
   "queues": {
     "consumers": [
       {

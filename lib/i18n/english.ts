@@ -685,6 +685,8 @@
   "تقييم": "Evaluate",
   "تم إرسالها": "Sent",
   "تم الربط عبر OAuth. فعّل عنوان الـ webhook في لوحة Meta ثم اختبر بحساب مصرّح.": "Connected via OAuth. Enable the webhook URL in the Meta dashboard, then test with an authorized account.",
+  "تم الربط عبر OAuth وتفعيل استقبال الـ webhook للصفحة تلقائيًا. اختبر الآن بحساب مصرّح.": "Connected via OAuth and Page webhook delivery was enabled automatically. Test now with an authorized account.",
+  "تم الربط عبر OAuth، لكن تعذر تفعيل استقبال الـ webhook للصفحة تلقائيًا. راجع صلاحية pages_manage_metadata في لوحة Meta.": "Connected via OAuth, but Page webhook delivery could not be enabled automatically. Check the pages_manage_metadata permission in the Meta dashboard.",
   "تم تعديل النص؛ سيُحفظ التصحيح كدرس مقترح.": "Text edited; the correction will be saved as a proposed lesson.",
   "تم ربط Google. ستُقرأ تعليقات القناة المصرّح بها عبر المهمة المجدولة.": "Google connected. Authorized channel comments will be read by the scheduled job.",
   "تمت خلال الفترة": "completed during the period",

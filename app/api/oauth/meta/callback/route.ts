@@ -165,8 +165,25 @@ export async function GET(request: NextRequest) {
     return fail("meta-no-page", pagesError || "لم تُعد Meta أي صفحة مع رمز وصول صالح لهذا الحساب.", { scopes: scopes.join(","), fbUserId: connectedByFbUserId });
   }
 
-  // Stage 6 — persist the encrypted page token.
+  // Stage 6 — persist the encrypted page token and subscribe the Page to Messenger webhook fields.
+  // App-level subscriptions live on the Meta app, but each Page must also be subscribed at the
+  // Page level or Meta delivers nothing for it.
   const pageToken = candidate.access_token as string;
+  const subscribedFields = ["messages", "messaging_postbacks", "message_echoes", "message_reactions", "message_reads", "message_deliveries", "messaging_optins", "messaging_referrals", "standby"];
+  let pageSubscribed = false;
+  let subscribeError = "";
+  try {
+    const subscribeResponse = await fetch(graphUrl(`${candidate.id}/subscribed_apps`), {
+      method: "POST",
+      body: new URLSearchParams({ subscribed_fields: subscribedFields.join(","), access_token: pageToken }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const subscribeBody = await subscribeResponse.json().catch(() => null) as { success?: boolean; error?: GraphError } | null;
+    pageSubscribed = Boolean(subscribeResponse.ok && subscribeBody?.success);
+    if (!pageSubscribed) subscribeError = shortReason(subscribeBody?.error?.message || `HTTP ${subscribeResponse.status}`, 160);
+  } catch (error) {
+    subscribeError = error instanceof Error ? shortReason(error.message, 160) : "network error";
+  }
   try {
     await transact((store) => {
       const channel = store.channels.find((item) => item.provider === saved.provider);
@@ -175,7 +192,9 @@ export async function GET(request: NextRequest) {
       channel.status = "connected";
       channel.lastSyncAt = now();
       channel.accountName = saved.provider === "instagram" ? `@${candidate.instagram_business_account?.username || candidate.name}` : candidate.name;
-      channel.detail = "تم الربط عبر OAuth. فعّل عنوان الـ webhook في لوحة Meta ثم اختبر بحساب مصرّح.";
+      channel.detail = pageSubscribed
+        ? "تم الربط عبر OAuth وتفعيل استقبال الـ webhook للصفحة تلقائيًا. اختبر الآن بحساب مصرّح."
+        : "تم الربط عبر OAuth، لكن تعذر تفعيل استقبال الـ webhook للصفحة تلقائيًا. راجع صلاحية pages_manage_metadata في لوحة Meta.";
       audit(store, {
         actorId: saved.userId,
         action: "meta.connected",
@@ -187,6 +206,8 @@ export async function GET(request: NextRequest) {
           instagramId: candidate.instagram_business_account?.id,
           fbUserId: connectedByFbUserId,
           scopes: scopes.join(","),
+          pageSubscribed,
+          subscribeError: subscribeError || undefined,
         },
       });
     });

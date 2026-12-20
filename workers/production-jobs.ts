@@ -1,20 +1,30 @@
 interface Env {
   APP_URL: string;
   INTERNAL_JOBS_SECRET: string;
+  AKARINO: Fetcher;
   WEBHOOK_QUEUE: Queue<{ recordId: string; eventIds: string[]; provider: string; receivedAt: string }>;
 }
 
 async function callInternal(path: string, env: Env, body?: unknown): Promise<void> {
-  const response = await fetch(`${env.APP_URL.replace(/\/$/, "")}${path}`, {
+  const url = `${env.APP_URL.replace(/\/$/, "")}${path}`;
+  const init: RequestInit = {
     method: "POST",
     headers: {
       Authorization: `Bearer ${env.INTERNAL_JOBS_SECRET}`,
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!response.ok) throw new Error(`${path} failed with HTTP ${response.status}`);
+  };
+  // Service bindings call the `akarino` Worker directly. Fetching its *.workers.dev hostname from
+  // inside another Worker on the same account returns 404 at the edge, so the binding is the
+  // reliable path for queue processing and scheduled jobs.
+  const response = env.AKARINO
+    ? await env.AKARINO.fetch(new Request(url, init))
+    : await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`${path} failed with HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`);
+  }
 }
 
 const handler = {
