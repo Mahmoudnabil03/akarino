@@ -10,7 +10,7 @@ export function RealtimeRefresh() {
     const supabase = createSupabaseBrowserClient();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => { clearTimeout(timer); timer = setTimeout(() => router.refresh(), 350); };
-    const poll = setInterval(refresh, 20_000);
+    const poll = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 5_000);
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", refresh);
