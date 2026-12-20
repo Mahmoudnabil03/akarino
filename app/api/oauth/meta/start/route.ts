@@ -3,15 +3,28 @@ import { NextRequest, NextResponse } from "next/server";
 import { env, hasMeta } from "@/lib/env";
 import { requireUser } from "@/server/auth/session";
 
+// Permissions needed to read Pages, send Messenger/Instagram DMs and manage comments.
+const SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_metadata",
+  "pages_messaging",
+  "instagram_basic",
+  "instagram_manage_messages",
+  "instagram_manage_comments",
+];
+
 export async function GET(request: NextRequest) {
   const user = await requireUser(["admin"]);
   if (!hasMeta) return NextResponse.redirect(new URL("/settings?tab=integrations&error=meta-config", request.url));
   const provider = request.nextUrl.searchParams.get("provider") === "instagram" ? "instagram" : "messenger";
+  // `mode=scopes` skips the Facebook Login for Business `config_id` and asks for explicit
+  // permissions. It is the recovery path when a dashboard configuration omits pages_show_list.
+  const mode = request.nextUrl.searchParams.get("mode") === "scopes" ? "scopes" : "business";
   const state = randomUUID();
   const redirectUri = `${env.appUrl.replace(/\/$/, "")}/api/oauth/meta/callback`;
-  // Facebook Login for Business uses a pre-configured `config_id` (permissions are defined in the
-  // Meta dashboard configuration). Fall back to explicit `scope` when no config_id is set.
-  const params = env.metaLoginConfigId
+  const useConfig = Boolean(env.metaLoginConfigId) && mode !== "scopes";
+  const params = useConfig
     ? new URLSearchParams({
         client_id: env.metaAppId,
         config_id: env.metaLoginConfigId,
@@ -25,9 +38,9 @@ export async function GET(request: NextRequest) {
         redirect_uri: redirectUri,
         response_type: "code",
         state,
-        scope: ["pages_manage_metadata", "pages_messaging", "pages_read_engagement", "instagram_manage_messages", "instagram_manage_comments"].join(","),
+        scope: SCOPES.join(","),
       });
   const response = NextResponse.redirect(`https://www.facebook.com/${env.metaGraphVersion}/dialog/oauth?${params}`);
-  response.cookies.set("akarino-meta-oauth", JSON.stringify({ state, userId: user.id, provider }), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 600, path: "/" });
+  response.cookies.set("akarino-meta-oauth", JSON.stringify({ state, userId: user.id, provider, mode }), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 600, path: "/" });
   return response;
 }

@@ -7,7 +7,7 @@ import { env } from "@/lib/env";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "الإعدادات" };
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; connected?: string; error?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; connected?: string; error?: string; reason?: string; provider?: string }> }) {
   const [state, user, params] = await Promise.all([getAppState(), requireUser(), searchParams]);
-  return <ServerLocalized><SettingsWorkspace state={state} user={user} initialTab={params.tab} connected={params.connected} error={params.error} appUrl={env.appUrl} /></ServerLocalized>;
+  return <ServerLocalized><SettingsWorkspace state={state} user={user} initialTab={params.tab} connected={params.connected} error={params.error} reason={params.reason} failedProvider={params.provider} appUrl={env.appUrl} /></ServerLocalized>;
 }
