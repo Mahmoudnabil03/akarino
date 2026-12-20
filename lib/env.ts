@@ -10,6 +10,7 @@ export const env = {
   aiModel: process.env.AI_MODEL || "gpt-4.1-mini",
   metaAppId: process.env.META_APP_ID || "",
   metaAppSecret: process.env.META_APP_SECRET || "",
+  metaLoginConfigId: process.env.META_LOGIN_CONFIG_ID || "",
   // Shared webhook verify token for WhatsApp + Messenger + Instagram. META_VERIFY_TOKEN is
   // canonical; META_WEBHOOK_VERIFY_TOKEN is kept as a backward-compatible fallback.
   metaVerifyToken: process.env.META_VERIFY_TOKEN || process.env.META_WEBHOOK_VERIFY_TOKEN || "",

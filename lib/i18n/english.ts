@@ -915,6 +915,12 @@
   "معرّف رقم الهاتف (phone_number_id)": "Phone number ID (phone_number_id)",
   "يظهر بجانب رقم الهاتف في صفحة API Setup.": "Shown next to the phone number on the API Setup page.",
   "ربط القناة": "Connect channel",
+  "ربط Facebook": "Connect Facebook",
+  "إعادة ربط Facebook": "Reconnect Facebook",
+  "ربط Instagram": "Connect Instagram",
+  "إعادة ربط Instagram": "Reconnect Instagram",
+  "تم الربط برمز صفحة فيسبوك. اضغط إعادة ربط Facebook لتسجيل الربط بحسابك وتفعيل حذف البيانات التلقائي.": "Connected with a Facebook Page token. Click Reconnect Facebook to link this connection to your account for automatic data deletion.",
+  "تم الربط برمز Instagram. اضغط إعادة ربط Instagram لتسجيل الربط بحسابك وتفعيل حذف البيانات التلقائي.": "Connected with an Instagram token. Click Reconnect Instagram to link this connection to your account for automatic data deletion.",
   "Meta — WhatsApp / Messenger / Instagram (عنوان واحد مشترك)": "Meta — WhatsApp / Messenger / Instagram (one shared URL)"
 };
 

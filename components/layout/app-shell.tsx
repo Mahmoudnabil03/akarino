@@ -112,7 +112,7 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
             </DropdownMenu.Item>)}{!state.notifications.length && <p className="p-6 text-center text-sm text-[#63716d]">لا توجد تنبيهات.</p>}</div>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
-        <DropdownMenu.Root><DropdownMenu.Trigger asChild><button className="user-trigger"><span className="avatar">{user.initials}</span><span className="user-meta"><span className="block text-[13px] font-semibold">{user.name}</span><span className="block text-[11px] text-[#63716d]">{user.title}</span></span><ChevronDown size={14} className="text-[#63716d]" /></button></DropdownMenu.Trigger>
+        <DropdownMenu.Root><DropdownMenu.Trigger asChild><button className="user-trigger"><span className="avatar">{user.initials}</span><span className="user-meta"><span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span><span className="block truncate text-[11px] leading-tight text-[#63716d]">{user.title}</span></span><ChevronDown size={14} className="shrink-0 text-[#63716d]" /></button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content" align="end" sideOffset={8}>
             <div className="px-3 py-2"><p className="text-sm font-semibold">{user.name}</p><p className="text-xs text-[#63716d]" dir="ltr">{user.email}</p></div><DropdownMenu.Separator className="dropdown-separator" />
             <DropdownMenu.Item asChild><Link href="/settings?tab=organization" className="dropdown-item"><Settings size={16} />إعدادات المنظمة</Link></DropdownMenu.Item>
