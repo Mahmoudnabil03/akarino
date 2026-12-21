@@ -11,5 +11,5 @@ export const metadata: Metadata = {
 export default async function TermsPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const [params, cookieLanguage] = await Promise.all([searchParams, getLanguage()]);
   const initialLanguage = params.lang === "en" ? "en" : params.lang === "ar" ? "ar" : cookieLanguage;
-  return <main className="min-h-dvh bg-white"><LegalDocumentView document={termsDocument} initialLanguage={initialLanguage} /></main>;
+  return <main className="min-h-dvh bg-surface"><LegalDocumentView document={termsDocument} initialLanguage={initialLanguage} /></main>;
 }

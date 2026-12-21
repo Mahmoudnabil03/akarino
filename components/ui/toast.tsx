@@ -17,7 +17,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, [dismiss]);
   const value = useMemo(() => ({ toast }), [toast]);
   return <LocalizedTree><ToastContext.Provider value={value}>{children}<div className="toast-viewport" aria-live="polite">{items.map((item) => <div className={`toast${item.error ? " error" : ""}`} key={item.id} role={item.error ? "alert" : "status"}>
-    {item.error ? <CircleAlert size={19} /> : <CheckCircle2 size={19} />}<p>{item.message}</p><button onClick={() => dismiss(item.id)} aria-label="إغلاق التنبيه" className="text-white/70 hover:text-white"><X size={16} /></button>
+    {item.error ? <CircleAlert size={19} /> : <CheckCircle2 size={19} />}<p>{item.message}</p><button onClick={() => dismiss(item.id)} aria-label="إغلاق التنبيه" className="text-on-brand/70 hover:text-on-brand"><X size={16} /></button>
   </div>)}</div></ToastContext.Provider></LocalizedTree>;
 }
 

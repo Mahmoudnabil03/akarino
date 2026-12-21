@@ -282,6 +282,7 @@
   "بيانات العرض مملوءة لك مسبقًا.": "Demo credentials are prefilled for you.",
   "مساحة معيشة معاصرة في وحدة سكنية": "Contemporary living space in a residential unit",
   "عقارينو": "Akarino",
+  "تبديل المظهر": "Toggle theme",
   "مكتب المبيعات العقارية": "Real estate sales desk",
   "كل المحادثات والوحدات والمواعيد والقرارات في مكان واحد.": "Every conversation, listing, appointment, and decision in one place.",
   "مساحة واحدة لفريق المبيعات": "One workspace for the sales team",
