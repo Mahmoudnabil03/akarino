@@ -1,6 +1,8 @@
 "use client";
 
 import { LeadLabels } from "./lead-labels";
+import { LeadStageGroups } from "./lead-stage-groups";
+import { leadStageNames } from "@/lib/lead-stage-summary";
 import { useWorkspaceRefresh } from "@/lib/use-workspace-refresh";
 /* eslint-disable @next/next/no-img-element -- listing images may use approved external hosts */
 
@@ -8,7 +10,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, CalendarDays, ExternalLink, MessageSquareText, Plus, Save, Search, ShieldCheck, UserRound } from "lucide-react";
-import type { AppState, Lead, User } from "@/server/db/types";
+import type { AppState, User } from "@/server/db/types";
 import { updateContactAction, updateLeadAction } from "@/server/actions/leads";
 import { AssignAgentControl, AssignmentHistory, AssignmentSummary } from "@/components/assignment/assignment-ui";
 import { assignmentStatus } from "@/server/auth/access";
@@ -21,15 +23,16 @@ import { useToast } from "@/components/ui/toast";
 import { cn, formatMoney, formatNumber, formatTime, providerLabels, relativeTime } from "@/lib/utils";
 import { LocalizedTree } from "@/components/i18n/localized-tree";
 
-const qualifications: Record<Lead["qualification"], string> = { new: "جديد", qualifying: "قيد التأهيل", qualified: "مؤهل", viewing: "معاينة", won: "تم البيع", lost: "غير مهتم" };
+const qualifications = leadStageNames;
 const assignmentFilters: Record<string, string> = { all: "الكل", unassigned: "غير مسند", assigned: "مسند" };
 
-export function LeadsWorkspace({ state, user, initialLeadId }: { state: AppState; user: User; initialLeadId?: string }) {
+export function LeadsWorkspace({ state, user, asOf, initialLeadId }: { state: AppState; user: User; asOf: string; initialLeadId?: string }) {
   useWorkspaceRefresh();
   const router = useRouter(); const { toast } = useToast();
   const [query, setQuery] = useState(""); const [intent, setIntent] = useState("all"); const [qualification, setQualification] = useState("all"); const [source, setSource] = useState("all"); const [agent, setAgent] = useState("all");
   const [assignment, setAssignment] = useState("all");
   const [selectedId, setSelectedId] = useState(initialLeadId || ""); const [saving, setSaving] = useState(false);
+  const [view, setView] = useState<"groups" | "table">("groups");
   const selected = state.leads.find((lead) => lead.id === selectedId); const selectedContact = state.contacts.find((contact) => contact.id === selected?.contactId);
   const filtered = useMemo(() => state.leads.filter((lead) => {
     const contact = state.contacts.find((item) => item.id === lead.contactId);
@@ -58,7 +61,16 @@ export function LeadsWorkspace({ state, user, initialLeadId }: { state: AppState
   return <LocalizedTree><div className="page"><PageHeader title="العملاء المحتملون" description="ملف موحّد لكل عميل: الاحتياج والميزانية والمصدر والمحادثة والوحدات والمعاينات." actions={<Link href="/inbox?simulator=true" className="btn btn-primary"><Plus size={16} />عميل عبر المحاكي</Link>} />
     <section className="surface mb-5 grid grid-cols-3 md:grid-cols-6">{(["new", "qualifying", "qualified", "viewing", "won", "lost"] as const).map((status, index) => <button onClick={() => setQualification(status)} key={status} className={cn("border-line p-4 text-start hover:bg-surface-2", index < 5 && "border-l", qualification === status && "bg-pale")}><p className="text-xs text-muted">{qualifications[status]}</p><p className="mt-1 font-display text-2xl font-semibold tabular">{formatNumber(state.leads.filter((lead) => lead.qualification === status).length)}</p></button>)}</section>
     <div className="filter-bar"><div className="relative min-w-[220px] flex-1"><Search size={16} className="absolute start-3 top-3 text-muted" /><input className="field ps-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="اسم، هاتف، منطقة…" /></div><select className="field" value={intent} onChange={(event) => setIntent(event.target.value)}><option value="all">إيجار وبيع</option><option value="rent">إيجار</option><option value="sale">بيع</option></select><select className="field" value={qualification} onChange={(event) => setQualification(event.target.value)}><option value="all">كل مراحل التأهيل</option>{Object.entries(qualifications).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select><select className="field" value={source} onChange={(event) => setSource(event.target.value)}><option value="all">كل القنوات</option>{Object.entries(providerLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>{user.role !== "agent" && <select className="field" value={assignment} onChange={(event) => setAssignment(event.target.value)} aria-label="تصفية حسب الإسناد"><option value="all">الإسناد: الكل</option>{Object.entries(assignmentFilters).filter(([value]) => value !== "all").map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>}<select className="field" value={agent} onChange={(event) => setAgent(event.target.value)} aria-label="تصفية حسب المسؤول"><option value="all">كل المسؤولين</option>{state.users.map((member) => <option value={member.id} key={member.id}>{member.name}</option>)}</select></div>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm text-muted">عرض العملاء حسب المرحلة</p>
+      <div className="flex gap-2" aria-label="طريقة العرض">
+        <Button size="sm" variant={view === "groups" ? "primary" : "secondary"} aria-pressed={view === "groups"} onClick={() => setView("groups")}>المراحل</Button>
+        <Button size="sm" variant={view === "table" ? "primary" : "secondary"} aria-pressed={view === "table"} onClick={() => setView("table")}>الجدول</Button>
+      </div>
+    </div>
+    {view === "groups" ? <LeadStageGroups leads={filtered} state={state} asOf={asOf} stage={qualification} onSelect={setSelectedId} /> : <>
     <div className="data-table-wrap surface"><table className="data-table"><thead><tr><th>العميل</th><th>الطلب والميزانية</th><th>التفضيلات</th><th>المصدر</th><th>التأهيل</th><th>المسؤول</th><th>آخر نشاط</th><th></th></tr></thead><tbody>{filtered.map((lead) => { const contact = state.contacts.find((item) => item.id === lead.contactId); const assignee = state.users.find((item) => item.id === lead.assigneeId); return <tr key={lead.id} className="cursor-pointer" onClick={() => setSelectedId(lead.id)}><td><div className="flex min-w-[170px] items-center gap-3"><span className="avatar" style={{ background: contact?.avatarColor + "33" }}>{contact?.name.slice(0, 1)}</span><div className="min-w-0"><p className="break-words text-sm font-semibold">{contact?.name}</p><p className="break-words text-xs text-muted" dir="ltr">{contact?.phone || `@${contact?.username}`}</p></div></div></td><td><Badge tone={lead.intent === "rent" ? "blue" : "green"}>{lead.intent === "rent" ? "إيجار" : lead.intent === "sale" ? "بيع" : "غير محدد"}</Badge><LeadLabels lead={lead} messages={state.messages} version={state.conversations.find(item => item.id === lead.conversationId)?.version} compact /><p className="mt-1 text-xs font-semibold tabular">{lead.budgetMax ? `حتى ${formatMoney(lead.budgetMax, "EGP", true)}` : "الميزانية غير محددة"}</p></td><td className="min-w-[160px]"><p className="text-sm">{lead.preferredAreas.join("، ") || "كل المناطق"}</p><p className="mt-1 text-xs text-muted">{lead.bedrooms ? `${formatNumber(lead.bedrooms)} غرف` : "الغرف غير محددة"}{lead.timing ? ` · ${lead.timing}` : ""}</p></td><td><span className="flex items-center gap-1.5 text-xs"><ChannelIcon provider={lead.source} size={15} />{providerLabels[lead.source]}</span></td><td><Badge tone={["qualified", "viewing", "won"].includes(lead.qualification) ? "green" : lead.qualification === "lost" ? "neutral" : "amber"}>{qualifications[lead.qualification]}</Badge></td><td className="text-xs">{assignee ? assignee.name : <Badge tone="amber">غير مسند</Badge>}</td><td className="text-xs text-muted">{relativeTime(lead.updatedAt)}</td><td><Button variant="ghost" size="sm">عرض</Button></td></tr>; })}</tbody></table>{!filtered.length && <div className="empty-state"><UserRound size={34} /><h3>لا يوجد عملاء مطابقون</h3><p>غيّر المرشحات أو ابدأ محادثة جديدة من المحاكي.</p></div>}</div>
+    </>}
 
     <Drawer open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelectedId(""); }} title={selectedContact?.name || "ملف العميل"} description={selected ? `عميل من ${providerLabels[selected.source]} · آخر تحديث ${relativeTime(selected.updatedAt)}` : undefined} footer={selected && <><Link href={`/inbox?conversation=${selected.conversationId}`} className="btn btn-secondary"><MessageSquareText size={16} />فتح المحادثة</Link><span className="flex-1" /><Button type="submit" form="lead-form" loading={saving}><Save size={16} />حفظ ملف العميل</Button></>}>
       {selected && selectedContact && <div className="space-y-6">

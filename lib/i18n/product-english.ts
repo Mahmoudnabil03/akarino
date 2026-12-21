@@ -1,4 +1,12 @@
 export const productEnglish: Record<string, string> = {
+  "عرض العملاء حسب المرحلة": "Leads by stage",
+  "طريقة العرض": "View mode",
+  "المراحل": "Stages",
+  "الجدول": "Table",
+  "المعاينة القادمة": "Next viewing",
+  "لا يوجد موعد قادم": "No upcoming appointment",
+  "لا يوجد عملاء في هذه المرحلة.": "No leads in this stage.",
+  "غير متاح": "Unavailable",
   "زيارة مكتب جديدة": "New office visit",
   "زيارة المكتب": "Office visit",
   "زيارة مكتب": "Office visit",

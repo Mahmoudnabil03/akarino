@@ -5,7 +5,9 @@
   "compatibility_date": "2026-12-16",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": false,
+  "ai": { "binding": "AI" },
   "vars": {
+    "AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "NEXT_PUBLIC_APP_URL": "https://akarino.mahmoudnabil03.workers.dev",
     "FIREBASE_PROJECT_ID": "akarino",
     "DEMO_MODE": "false",

@@ -10,5 +10,5 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   // Agents receive only their assigned leads; unassigned leads stay in the admin queue.
   const user = await requireUser();
   const [state, params] = await Promise.all([getAppStateForUser(user), searchParams]);
-  return <ServerLocalized><LeadsWorkspace state={state} user={user} initialLeadId={params.lead} /></ServerLocalized>;
+  return <ServerLocalized><LeadsWorkspace state={state} user={user} asOf={new Date().toISOString()} initialLeadId={params.lead} /></ServerLocalized>;
 }
