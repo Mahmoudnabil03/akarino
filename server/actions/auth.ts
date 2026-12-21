@@ -33,6 +33,7 @@ export async function firebaseLoginAction(idToken: string): Promise<ActionResult
     if (!hasFirebaseAuth) return { ok: false, message: "Firebase Authentication غير مفعّل في هذه البيئة." };
     const session = await verifyFirebaseIdToken(idToken);
     if (!session?.email) return { ok: false, message: "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول." };
+    if (!session.emailVerified) return { ok: false, id: "email-unverified", message: "تحقق من بريدك الإلكتروني قبل تسجيل الدخول. أعد إرسال رسالة التحقق من هنا." };
     const store = await readStore();
     const account = store.users.find((item) => item.email.toLowerCase() === session.email.toLowerCase());
     if (!account) return { ok: false, message: "هذا البريد غير مسجل في فريق عقارينو. تواصل مع مدير النظام لإضافته." };
@@ -50,6 +51,7 @@ export async function firebaseGoogleAuthAction(idToken: string, setupCode = ""):
     if (!hasFirebaseAuth) return { ok: false, message: "Firebase Authentication غير مفعّل في هذه البيئة." };
     const session = await verifyFirebaseIdToken(idToken);
     if (!session?.email) return { ok: false, message: "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول." };
+    if (!session.emailVerified) return { ok: false, id: "email-unverified", message: "تحقق من بريدك الإلكتروني قبل تسجيل الدخول. أعد إرسال رسالة التحقق من هنا." };
     const email = session.email.toLowerCase();
     const store = await readStore();
     const existing = store.users.find((item) => item.email.toLowerCase() === email);
@@ -85,6 +87,7 @@ async function processTeamSignUp(idToken: string, options: { displayName?: strin
     if (!hasFirebaseAuth) return { ok: false, message: "Firebase Authentication غير مفعّل في هذه البيئة." };
     const session = await verifyFirebaseIdToken(idToken);
     if (!session?.email) return { ok: false, message: "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول." };
+    if (!session.emailVerified) return { ok: false, id: "email-unverified", message: "تحقق من بريدك الإلكتروني قبل تسجيل الدخول. أعد إرسال رسالة التحقق من هنا." };
     const email = session.email.toLowerCase();
     const displayName = options.displayName?.trim() || session.name;
     const outcome = await transact((store) => {

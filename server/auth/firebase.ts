@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 const CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
-export type FirebaseSession = { uid: string; email: string; name?: string };
+export type FirebaseSession = { uid: string; email: string; emailVerified: boolean; name?: string };
 export type VerifyFirebaseOptions = { projectId?: string; fetchCerts?: () => Promise<Record<string, string>> };
 
 type CertKeyCache = { map: Record<string, CryptoKey>; expiry: number };
@@ -51,9 +51,10 @@ export async function verifyFirebaseIdToken(token: string, options: VerifyFireba
     const claims = payload as Record<string, unknown>;
     const email = typeof claims.email === "string" ? claims.email : "";
     const uid = typeof claims.user_id === "string" ? claims.user_id : typeof claims.sub === "string" ? claims.sub : "";
+    const emailVerified = claims.email_verified === true;
     const name = typeof claims.name === "string" ? claims.name : undefined;
     if (!email || !uid) return null;
-    return { uid, email, name };
+    return { uid, email, emailVerified, name };
   } catch {
     return null;
   }
