@@ -243,6 +243,21 @@ export interface Appointment {
   updatedAt: string;
 }
 
+export interface OfficeVisit {
+  id: string;
+  organizationId: string;
+  contactId: string;
+  conversationId?: string;
+  agentId: string;
+  location: string;
+  start: string;
+  durationMinutes?: number;
+  notes?: string;
+  status: "confirmed" | "completed" | "cancelled";
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CalendarConnection {
   id: string;
   organizationId: string;
@@ -359,6 +374,7 @@ export interface AppState {
   drafts: ReplyDraft[];
   feedback: FeedbackEvent[];
   appointments: Appointment[];
+  officeVisits?: OfficeVisit[];
   calendarConnections: CalendarConnection[];
   knowledge: KnowledgeEntry[];
   agentVersions: AgentVersion[];

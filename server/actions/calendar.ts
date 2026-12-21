@@ -8,6 +8,7 @@ import { synchronizeGoogleAppointment } from "@/server/calendar/google";
 import { audit, id, now, requireRecord, transact } from "@/server/db/repository";
 import type { AppointmentStatus } from "@/server/db/types";
 import { actionError, type ActionResult } from "./result";
+import { officeAgentConflict } from "@/lib/office-reminders";
 
 function refresh(): void { revalidatePath("/calendar"); revalidatePath("/today"); revalidatePath("/leads"); }
 
@@ -21,6 +22,9 @@ export async function saveAppointmentAction(input: unknown, appointmentId?: stri
       if (listing.status !== "available") throw new Error("لا يمكن حجز معاينة لوحدة غير متاحة.");
       requireRecord(store.contacts.find((item) => item.id === values.contactId), "العميل");
       requireRecord(store.users.find((item) => item.id === values.agentId && item.active), "مسؤول المعاينة");
+      if (officeAgentConflict(values.agentId, values.start, values.end, store.officeVisits || [], [])) {
+        throw new Error("يتعارض الموعد مع زيارة مكتب للمسؤول.");
+      }
       const conflict = findAppointmentConflict(store.appointments, { ...values, status: "confirmed" }, appointmentId);
       if (conflict) throw new Error(`الموعد يتعارض مع معاينة مؤكدة لنفس المسؤول أو الوحدة في ${new Date(conflict.start).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" })}.`);
       if (appointmentId) {
@@ -51,6 +55,9 @@ export async function setAppointmentStatusAction(appointmentId: string, status: 
     await transact((store) => {
       const appointment = requireRecord(store.appointments.find((item) => item.id === appointmentId), "المعاينة");
       if (status === "confirmed") {
+        if (officeAgentConflict(appointment.agentId, appointment.start, appointment.end, store.officeVisits || [], [])) {
+          throw new Error("يتعارض الموعد مع زيارة مكتب للمسؤول.");
+        }
         const conflict = findAppointmentConflict(store.appointments, { ...appointment, status }, appointmentId);
         if (conflict) throw new Error("لا يمكن تأكيد المعاينة بسبب تعارض مع موعد آخر.");
       }
