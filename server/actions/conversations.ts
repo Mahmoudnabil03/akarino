@@ -252,16 +252,26 @@ export async function addInternalNoteAction(conversationId: string, text: string
   } catch (error) { return actionError(error); }
 }
 
-export async function assignConversationAction(conversationId: string, assigneeId: string): Promise<ActionResult> {
+export async function assignConversationAction(conversationId: string, assigneeId: string | null): Promise<ActionResult> {
   try {
-    const user = await requireUser(["admin", "manager"]);
+    const user = await requireUser(["admin"]);
     await transact((store) => {
       const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
-      const assignee = requireRecord(store.users.find((item) => item.id === assigneeId && item.active), "عضو الفريق");
-      conversation.assigneeId = assignee.id;
+      if (assigneeId === null) {
+        conversation.assigneeId = undefined;
+      } else {
+        const assignee = requireRecord(store.users.find((item) => item.id === assigneeId && item.active && item.role === "agent"), "مسؤول المبيعات النشط");
+        conversation.assigneeId = assignee.id;
+      }
       const lead = store.leads.find((item) => item.conversationId === conversationId);
-      if (lead) { lead.assigneeId = assignee.id; lead.updatedAt = now(); }
-      audit(store, { actorId: user.id, action: "conversation.assigned", entityType: "conversation", entityId: conversationId, metadata: { assignee: assignee.name } });
+      if (lead) { lead.assigneeId = assigneeId ? conversation.assigneeId : undefined; lead.updatedAt = now(); }
+      if (assigneeId) {
+        const assignee = requireRecord(store.users.find((item) => item.id === assigneeId), "مسؤول المبيعات");
+        store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, userId: assignee.id, title: "أُسندت إليك محادثة جديدة", detail: "محادثة وعميل محتمل بانتظارك.", kind: "review", href: `/inbox?conversation=${conversationId}`, read: false, createdAt: now() });
+        audit(store, { actorId: user.id, action: "conversation.assigned", entityType: "conversation", entityId: conversationId, metadata: { assignee: assignee.name } });
+      } else {
+        audit(store, { actorId: user.id, action: "conversation.unassigned", entityType: "conversation", entityId: conversationId, metadata: {} });
+      }
     });
     refresh(); return actionOk("تم تحديث مسؤول المحادثة والعميل المحتمل.");
   } catch (error) { return actionError(error); }

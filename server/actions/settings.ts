@@ -55,6 +55,20 @@ export async function addTeamMemberAction(input: { name: string; email: string; 
   } catch (error) { return actionError(error); }
 }
 
+export async function setViewAllAction(userId: string, allowed: boolean): Promise<ActionResult> {
+  try {
+    const actor = await requireUser(["admin"]);
+    await transact((store) => {
+      const member = requireRecord(store.users.find((item) => item.id === userId), "عضو الفريق");
+      if (member.role !== "manager") throw new Error("عرض كل السجلات متاح لمدير المبيعات فقط.");
+      member.canViewAll = allowed;
+      audit(store, { actorId: actor.id, action: "team.manager_view_all_updated", entityType: "user", entityId: member.id, metadata: { allowed } });
+    });
+    revalidatePath("/", "layout");
+    return actionOk(allowed ? "مُكّن عرض كل السجلات لمدير المبيعات." : "عُطّل عرض كل السجلات لمدير المبيعات.");
+  } catch (error) { return actionError(error); }
+}
+
 export async function toggleTeamMemberAction(userId: string): Promise<ActionResult> {
   try {
     const actor = await requireUser(["admin"]);
@@ -62,6 +76,10 @@ export async function toggleTeamMemberAction(userId: string): Promise<ActionResu
       const member = requireRecord(store.users.find((item) => item.id === userId), "عضو الفريق");
       if (member.id === actor.id) throw new Error("لا يمكنك تعطيل حسابك الحالي.");
       member.active = !member.active; audit(store, { actorId: actor.id, action: member.active ? "team.member_enabled" : "team.member_disabled", entityType: "user", entityId: member.id, metadata: {} });
+      if (!member.active) {
+        store.conversations.filter((conversation) => conversation.assigneeId === member.id && conversation.status !== "resolved").forEach((conversation) => { conversation.assigneeId = undefined; });
+        store.leads.filter((lead) => lead.assigneeId === member.id).forEach((lead) => { lead.assigneeId = undefined; lead.updatedAt = now(); });
+      }
     });
     revalidatePath("/settings"); return actionOk("تم تحديث حالة العضو.");
   } catch (error) { return actionError(error); }

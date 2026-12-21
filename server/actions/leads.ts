@@ -22,8 +22,8 @@ export async function updateLeadAction(leadId: string, input: unknown): Promise<
       const conversation = requireRecord(store.conversations.find((item) => item.id === lead.conversationId), "المحادثة");
       assertConversationAccess(user, conversation);
       if (values.assigneeId !== undefined) {
-        if (user.role !== "admin") throw new Error("تغيير مسؤول العميل متاح لمدير النظام فقط.");
-        requireRecord(store.users.find((item) => item.id === values.assigneeId && item.active && item.role === "agent"), "مسؤول العميل النشط");
+        if (values.assigneeId !== lead.assigneeId && user.role !== "admin") throw new Error("تغيير مسؤول العميل متاح لمدير النظام فقط.");
+        if (values.assigneeId !== lead.assigneeId) requireRecord(store.users.find((item) => item.id === values.assigneeId && item.active && item.role === "agent"), "مسؤول العميل النشط");
       }
       Object.assign(lead, values, { updatedAt: now() });
       audit(store, { actorId: user.id, action: "lead.updated", entityType: "lead", entityId: leadId, metadata: { qualification: values.qualification } });

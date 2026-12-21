@@ -9,5 +9,5 @@ export const metadata = { title: "العملاء المحتملون" };
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
   const [user, params] = await Promise.all([requireUser(), searchParams]);
   const state = await getAppState(user);
-  return <ServerLocalized><LeadsWorkspace state={state} initialLeadId={params.lead} /></ServerLocalized>;
+  return <ServerLocalized><LeadsWorkspace state={state} user={user} initialLeadId={params.lead} /></ServerLocalized>;
 }
