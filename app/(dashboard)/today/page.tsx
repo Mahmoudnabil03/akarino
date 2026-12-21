@@ -4,7 +4,7 @@ import { getAppState } from "@/server/db/repository";
 import { Badge } from "@/components/ui/badge";
 import { ChannelIcon } from "@/components/ui/channel-icon";
 import { PageHeader } from "@/components/ui/page-header";
-import { formatMoney, formatNumber, formatTime, intentLabels, providerLabels, relativeTime } from "@/lib/utils";
+import { dateKeyInTimeZone, formatMoney, formatNumber, formatTime, greetingForDate, intentLabels, providerLabels, relativeTime } from "@/lib/utils";
 import { ServerLocalized } from "@/components/i18n/server-localized";
 import { runWithLanguage } from "@/lib/i18n/server-language";
 import { getLanguage } from "@/lib/i18n/language";
@@ -17,18 +17,19 @@ export default async function TodayPage() {
   const user = await requireUser();
   const state = await getAppState(user);
   const pending = state.drafts.filter((draft) => draft.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const today = new Date().toDateString();
-  const appointments = state.appointments.filter((item) => new Date(item.start).toDateString() === today && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
+  const now = new Date();
+  const timezone = state.organization.timezone;
+  const today = dateKeyInTimeZone(now, timezone);
+  const appointments = state.appointments.filter((item) => dateKeyInTimeZone(item.start, timezone) === today && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
   const unread = state.conversations.reduce((sum, item) => sum + item.unread, 0);
   const qualified = state.leads.filter((lead) => ["qualified", "viewing"].includes(lead.qualification));
   const warnings = state.channels.filter((channel) => ["attention", "disconnected"].includes(channel.status) && channel.provider !== "tiktok");
   const failures = state.drafts.filter((draft) => draft.status === "failed");
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? "صباح الخير" : hour < 18 ? "مساء الخير" : "مساء الخير";
+  const greeting = greetingForDate(now, timezone);
 
   const language = await getLanguage();
   return runWithLanguage(language, () => <ServerLocalized><div className="page">
-    <PageHeader title={`${greeting}، أحمد`} description={new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()) + " — هذه أولويات مكتبك الآن."} actions={<><Link href="/inbox?simulator=true" className="btn btn-secondary"><Plus size={17} />محادثة تجريبية</Link><Link href="/review" className="btn btn-primary"><ClipboardCheck size={17} />مراجعة الردود{pending.length > 0 && <span className="rounded-full bg-on-brand/20 px-2 py-0.5 text-xs">{formatNumber(pending.length)}</span>}</Link></>} />
+    <PageHeader title={`${greeting}، ${user.name}`} description={new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: timezone }).format(now) + " — هذه أولويات مكتبك الآن."} actions={<>{user.role === "admin" && <Link href="/inbox?simulator=true" className="btn btn-secondary"><Plus size={17} />محادثة تجريبية</Link>}<Link href="/review" className="btn btn-primary"><ClipboardCheck size={17} />مراجعة الردود{pending.length > 0 && <span className="rounded-full bg-on-brand/20 px-2 py-0.5 text-xs">{formatNumber(pending.length)}</span>}</Link></>} />
 
     {pending.length > 0 && <div className="mb-5 flex flex-col gap-3 border border-amber-line bg-amber-pale px-5 py-4 sm:flex-row sm:items-center"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber text-on-brand"><Clock3 size={18} /></span><div className="flex-1"><h3 className="text-[15px] text-amber-ink">قرارك مطلوب قبل إرسال أي رد</h3><p className="mt-0.5 text-sm text-amber-ink">أقدم مسودة تنتظر {relativeTime(pending[0].createdAt).replace("منذ ", "")}. راجع الوحدات المرتبطة والسياق قبل الاعتماد.</p></div><Link href={`/review?draft=${pending[0].id}`} className="btn btn-amber btn-sm">ابدأ بالأقدم<ArrowLeft size={15} /></Link></div>}
 
@@ -73,9 +74,9 @@ export default async function TodayPage() {
       <section className="surface"><div className="panel-header"><h2>صحة النظام والتكاملات</h2><Link href="/settings?tab=integrations" className="link text-sm">إدارة الاتصالات</Link></div><div className="p-5">
         {failures.length > 0 && <Link href="/review?status=failed" className="mb-3 flex items-center gap-3 border border-danger-line bg-danger-pale p-3 text-danger"><CircleAlert size={18} /><span className="flex-1 text-sm">{formatNumber(failures.length)} محاولات إرسال تحتاج تدخلًا</span><ArrowLeft size={16} /></Link>}
         {warnings.slice(0, 3).map((channel) => <Link href="/settings?tab=integrations" key={channel.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0"><span className="text-muted"><ChannelIcon provider={channel.provider} size={18} /></span><div className="flex-1"><p className="text-sm font-semibold">{channel.accountName}</p><p className="text-xs text-muted">{channel.detail}</p></div><Badge tone={channel.status === "attention" ? "amber" : "neutral"}>{channel.status === "attention" ? "يحتاج إجراء" : "غير متصل"}</Badge></Link>)}
-        <div className="mt-3 flex items-center gap-3 rounded-md bg-pale p-3"><Sparkles size={18} className="text-accent" /><p className="flex-1 text-xs text-ink-soft">المحاكي يعمل بكامل الوظائف. الإرسال الحقيقي يتطلب بيانات اعتماد القنوات.</p><Badge tone="green">جاهز</Badge></div>
+        {user.role === "admin" && <div className="mt-3 flex items-center gap-3 rounded-md bg-pale p-3"><Sparkles size={18} className="text-accent" /><p className="flex-1 text-xs text-ink-soft">المحاكي يعمل بكامل الوظائف. الإرسال الحقيقي يتطلب بيانات اعتماد القنوات.</p><Badge tone="green">جاهز</Badge></div>}
       </div></section>
     </div>
-    <div className="mt-5 flex items-center gap-2 text-xs text-muted"><RefreshCw size={13} />آخر تحديث للمخزون: {relativeTime([...state.listings].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0].updatedAt)} · التوصيات تُقرأ من قاعدة البيانات وقت كل رد.</div>
+    <div className="mt-5 flex items-center gap-2 text-xs text-muted"><RefreshCw size={13} />آخر تحديث للمخزون: {state.listings.length ? relativeTime([...state.listings].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0].updatedAt) : "لا توجد وحدات"} · التوصيات تُقرأ من قاعدة البيانات وقت كل رد.</div>
   </div></ServerLocalized>);
 }
