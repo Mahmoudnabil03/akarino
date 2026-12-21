@@ -67,6 +67,13 @@ export function greetingForDate(value: Date | string, timezone: string): "صبا
   return hour < 12 ? "صباح الخير" : "مساء الخير";
 }
 
+export function followUpStatus(value: string | undefined, now: Date = new Date()): "none" | "due" | "overdue" {
+  if (!value) return "none";
+  const due = new Date(value);
+  if (Number.isNaN(due.getTime())) return "none";
+  return due.getTime() < now.getTime() ? "overdue" : "due";
+}
+
 export function relativeTime(value: string): string {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60000));
   const lang = activeLanguage();

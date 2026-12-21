@@ -10,7 +10,7 @@ import { actionError, actionOk, type ActionResult } from "./result";
 const leadSchema = z.object({
   intent: z.enum(["rent", "sale"]).optional(), budgetMin: z.coerce.number().nonnegative().optional(), budgetMax: z.coerce.number().nonnegative().optional(),
   bedrooms: z.coerce.number().int().min(0).max(50).optional(), preferredAreas: z.array(z.string()).max(10),
-  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().min(1).optional(), notes: z.string().max(3000).optional(),
+  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().min(1).optional(), followUpAt: z.string().datetime({ offset: true }).optional(), notes: z.string().max(3000).optional(),
 }).refine((value) => value.budgetMin === undefined || value.budgetMax === undefined || value.budgetMin <= value.budgetMax, { message: "الحد الأدنى للميزانية يجب ألا يتجاوز الحد الأقصى." });
 
 export async function updateLeadAction(leadId: string, input: unknown): Promise<ActionResult> {
@@ -23,7 +23,10 @@ export async function updateLeadAction(leadId: string, input: unknown): Promise<
       assertConversationAccess(user, conversation);
       if (values.assigneeId !== undefined) {
         if (values.assigneeId !== lead.assigneeId && user.role !== "admin") throw new Error("تغيير مسؤول العميل متاح لمدير النظام فقط.");
-        if (values.assigneeId !== lead.assigneeId) requireRecord(store.users.find((item) => item.id === values.assigneeId && item.active && item.role === "agent"), "مسؤول العميل النشط");
+        if (values.assigneeId !== lead.assigneeId) {
+          requireRecord(store.users.find((item) => item.id === values.assigneeId && item.active && item.role === "agent"), "مسؤول العميل النشط");
+          lead.assignedAt = values.assigneeId ? now() : undefined;
+        }
       }
       Object.assign(lead, values, { updatedAt: now() });
       audit(store, { actorId: user.id, action: "lead.updated", entityType: "lead", entityId: leadId, metadata: { qualification: values.qualification } });
