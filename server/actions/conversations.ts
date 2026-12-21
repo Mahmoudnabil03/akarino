@@ -20,7 +20,7 @@ function refresh(): void {
 
 export async function simulateIncomingAction(input: { conversationId?: string; name?: string; text: string; type?: "private" | "comment" }): Promise<ActionResult> {
   try {
-    const user = await requireUser();
+    const user = await requireUser(["admin"]);
     const values = simulatorInputSchema.parse(input);
     const prepared = await transact((store) => {
       let conversation = values.conversationId ? store.conversations.find((item) => item.id === values.conversationId) : undefined;
@@ -29,7 +29,7 @@ export async function simulateIncomingAction(input: { conversationId?: string; n
       if (!conversation) {
         const contact = { id: id("contact"), organizationId: store.organization.id, name: values.name || "عميل تجريبي", username: `simulator.${Date.now()}`, consentToContact: values.type !== "comment", avatarColor: "#79A99E", createdAt: now() };
         store.contacts.unshift(contact);
-        conversation = { id: id("conv"), organizationId: store.organization.id, contactId: contact.id, provider: "simulator", type: values.type, externalThreadId: id("sim-thread"), subject: values.type === "comment" ? "تعليق تجريبي" : undefined, status: "open", aiMode: "supervised", assigneeId: user.id, unread: 0, version: 0, lastMessageAt: now(), createdAt: now() };
+        conversation = { id: id("conv"), organizationId: store.organization.id, contactId: contact.id, provider: "simulator", type: values.type, externalThreadId: id("sim-thread"), subject: values.type === "comment" ? "تعليق تجريبي" : undefined, status: "open", aiMode: "supervised", unread: 0, version: 0, lastMessageAt: now(), createdAt: now() };
         store.conversations.unshift(conversation);
       }
       const externalId = id("sim-event");
@@ -43,9 +43,20 @@ export async function simulateIncomingAction(input: { conversationId?: string; n
       conversation.status = "open";
       let lead = store.leads.find((item) => item.conversationId === conversation!.id);
       if (!lead) {
-        lead = { id: id("lead"), organizationId: store.organization.id, contactId: conversation.contactId, conversationId: conversation.id, currency: "EGP", preferredAreas: [], qualification: "new", assigneeId: conversation.assigneeId || user.id, source: conversation.provider, updatedAt: now() };
+        lead = { id: id("lead"), organizationId: store.organization.id, contactId: conversation.contactId, conversationId: conversation.id, currency: "EGP", preferredAreas: [], qualification: "new", source: conversation.provider, updatedAt: now() };
         store.leads.unshift(lead);
       }
+      store.notifications.unshift({
+        id: id("notice"),
+        organizationId: store.organization.id,
+        userId: conversation.assigneeId,
+        title: "رسالة واردة جديدة",
+        detail: `${store.contacts.find((item) => item.id === conversation!.contactId)?.name || "عميل تجريبي"} — المحاكي`,
+        kind: "review",
+        href: `/inbox?conversation=${conversation.id}`,
+        read: false,
+        createdAt: now(),
+      });
       audit(store, { actorId: user.id, action: "conversation.message_received", entityType: "conversation", entityId: conversation.id, metadata: { provider: conversation.provider, type: conversation.type, simulated: true } });
       return { conversationId: conversation.id, sourceMessageId: message.id, aiMode: conversation.aiMode };
     });
