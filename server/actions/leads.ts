@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/auth/session";
+import { assertConversationAccess } from "@/server/auth/access";
 import { audit, now, requireRecord, transact } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
 
 const leadSchema = z.object({
   intent: z.enum(["rent", "sale"]).optional(), budgetMin: z.coerce.number().nonnegative().optional(), budgetMax: z.coerce.number().nonnegative().optional(),
   bedrooms: z.coerce.number().int().min(0).max(50).optional(), preferredAreas: z.array(z.string()).max(10),
-  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().min(1), notes: z.string().max(3000).optional(),
+  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().min(1).optional(), notes: z.string().max(3000).optional(),
 }).refine((value) => value.budgetMin === undefined || value.budgetMax === undefined || value.budgetMin <= value.budgetMax, { message: "الحد الأدنى للميزانية يجب ألا يتجاوز الحد الأقصى." });
 
 export async function updateLeadAction(leadId: string, input: unknown): Promise<ActionResult> {
@@ -18,9 +19,12 @@ export async function updateLeadAction(leadId: string, input: unknown): Promise<
     const values = leadSchema.parse(input);
     await transact((store) => {
       const lead = requireRecord(store.leads.find((item) => item.id === leadId), "العميل المحتمل");
-      if (user.role === "agent" && lead.assigneeId && lead.assigneeId !== user.id) throw new Error("يمكنك تعديل العملاء المسندين إليك فقط.");
-      if (user.role === "agent" && values.assigneeId !== lead.assigneeId && values.assigneeId !== user.id) throw new Error("مسؤول المبيعات يمكنه إسناد العميل لنفسه فقط؛ التعيين لعضو آخر يتطلب مدير المبيعات.");
-      requireRecord(store.users.find((item) => item.id === values.assigneeId), "مسؤول العميل");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === lead.conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
+      if (values.assigneeId !== undefined) {
+        if (user.role !== "admin") throw new Error("تغيير مسؤول العميل متاح لمدير النظام فقط.");
+        requireRecord(store.users.find((item) => item.id === values.assigneeId && item.active && item.role === "agent"), "مسؤول العميل النشط");
+      }
       Object.assign(lead, values, { updatedAt: now() });
       audit(store, { actorId: user.id, action: "lead.updated", entityType: "lead", entityId: leadId, metadata: { qualification: values.qualification } });
     });
@@ -34,6 +38,8 @@ export async function deleteContactDataAction(contactId: string, confirmation: s
     const user = await requireUser(["admin"]);
     await transact((store) => {
       const contact = requireRecord(store.contacts.find((item) => item.id === contactId), "جهة الاتصال");
+      const conversation = store.conversations.find((item) => item.contactId === contactId);
+      if (conversation) assertConversationAccess(user, conversation);
       if (confirmation !== contact.name) throw new Error("اكتب اسم العميل كاملًا لتأكيد حذف بياناته.");
       const conversationIds = store.conversations.filter((item) => item.contactId === contactId).map((item) => item.id);
       const draftIds = store.drafts.filter((item) => conversationIds.includes(item.conversationId)).map((item) => item.id);

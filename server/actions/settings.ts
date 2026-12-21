@@ -181,7 +181,12 @@ export async function disconnectGoogleAction(targetUserId: string): Promise<Acti
 export async function markNotificationsReadAction(): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    await transact((store) => { store.notifications.forEach((item) => { item.read = true; }); audit(store, { actorId: user.id, action: "notifications.read", entityType: "organization", entityId: store.organization.id, metadata: {} }); });
+    await transact((store) => {
+      store.notifications.forEach((item) => {
+        if (item.userId === user.id || (user.role === "admin" && item.userId === undefined)) item.read = true;
+      });
+      audit(store, { actorId: user.id, action: "notifications.read", entityType: "organization", entityId: store.organization.id, metadata: {} });
+    });
     revalidatePath("/", "layout"); return actionOk("تم تعليم التنبيهات كمقروءة.");
   } catch (error) { return actionError(error); }
 }
