@@ -29,6 +29,7 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  canViewAll?: boolean;
   title: string;
   initials: string;
   active: boolean;
@@ -308,6 +309,7 @@ export interface AuditLog {
 export interface AppNotification {
   id: string;
   organizationId: string;
+  userId?: string;
   title: string;
   detail: string;
   kind: "review" | "warning" | "appointment";
