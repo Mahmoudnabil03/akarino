@@ -166,6 +166,8 @@ export interface Lead {
   assignmentHistory?: AssignmentHistoryEntry[];
   source: Provider;
   notes?: string;
+  labelDecisions?: Partial<Record<import("@/lib/lead-labels").LeadLabel, import("@/lib/lead-labels").LabelDecision>>;
+  labelAnalysis?: { version: number; intent?: ListingType; suggestions: import("@/lib/lead-labels").LabelSuggestion[] };
   updatedAt: string;
 }
 
@@ -365,6 +367,7 @@ export interface AppState {
   auditLogs: AuditLog[];
   notifications: AppNotification[];
   automation: { globalEnabled: boolean; rules: AutomationRule[] };
+  developmentNews?: import("@/lib/development-news").NewsFeedState;
 }
 
 export interface WebhookEventRecord {

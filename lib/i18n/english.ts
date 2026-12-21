@@ -1,4 +1,5 @@
 ﻿export const english: Record<string, string> = {
+  "المعاينات حسب توقيت المكتب": "Viewings in office time",
   "متابعة باستخدام Google": "Continue with Google",
   "رمز إعداد مدير النظام (اختياري)": "Admin setup code (optional)",
   "أدخله فقط لإنشاء أول حساب مدير عبر Google": "Enter it only to create the first admin account via Google",
@@ -58,6 +59,7 @@
   "تسجيل الدخول عبر Google أو البريد الإلكتروني غير مفعّل في Firebase. فعّل المزوّد من Sign-in method ثم أعد المحاولة.": "Google or email sign-in is not enabled in Firebase. Enable the provider under Sign-in method, then try again.",
   "اكتب كلمة المرور.": "Enter your password.",
   "تفاصيل المحادثة": "Conversation details",
+  "بيانات العميل": "Customer details",
   "تصغير القائمة الجانبية": "Minimize the sidebar",
   "توسيع القائمة الجانبية": "Expand the sidebar",
   "هذا النطاق غير مصرّح به في Firebase. أضف نطاق التطبيق في Authorized domains داخل Firebase console ثم أعد المحاولة.": "This domain is not authorized in Firebase. Add your app domain under Authorized domains in the Firebase console, then try again.",

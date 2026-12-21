@@ -1,5 +1,6 @@
 ﻿import { english } from "./english";
 import { phrases } from "./phrases";
+import { productEnglish } from "./product-english";
 import type { Language } from "./types";
 
 // Arabic letter class used for word-boundary lookarounds so replacements never fire
@@ -133,7 +134,7 @@ export function translateText(value: string, language: Language): string {
   if (!match) return value;
   const [, leading, core, trailing] = match;
   if (!core.trim()) return value;
-  const mapped = english[core] ?? english[core.trim()];
+  const mapped = productEnglish[core] ?? english[core] ?? english[core.trim()];
   const translated = mapped ?? dynamicEnglish(core);
   return leading + translated + trailing;
 }

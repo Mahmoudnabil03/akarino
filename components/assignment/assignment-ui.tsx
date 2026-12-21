@@ -42,7 +42,7 @@ export function AssignmentHistory({ history, users }: { history?: AssignmentHist
       const actor = users.find((item) => item.id === entry.assignedBy);
       const to = users.find((item) => item.id === entry.toAssigneeId);
       const from = users.find((item) => item.id === entry.fromAssigneeId);
-      return <div key={`${entry.assignedAt}-${index}`} className="border-r-2 border-line pr-3 text-xs">
+      return <div key={`${entry.assignedAt}-${index}`} className="border-s-2 border-line ps-3 text-xs">
         <p className="font-semibold">{to ? `إسناد إلى ${to.name}` : from ? `إلغاء إسناد — كان إلى ${from.name}` : "إلغاء إسناد"}</p>
         <p className="mt-0.5 text-muted">بواسطة {actor?.name || "النظام"} · {relativeTime(entry.assignedAt)}</p>
       </div>;

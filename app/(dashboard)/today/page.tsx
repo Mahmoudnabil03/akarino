@@ -9,6 +9,8 @@ import { formatMoney, formatNumber, formatTime, intentLabels, providerLabels, re
 import { ServerLocalized } from "@/components/i18n/server-localized";
 import { runWithLanguage } from "@/lib/i18n/server-language";
 import { getLanguage } from "@/lib/i18n/language";
+import { getOfficeDay, isSameOfficeDay } from "@/lib/office-time";
+import { DevelopmentNews } from "@/components/today/development-news";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "اليوم" };
@@ -17,28 +19,30 @@ export default async function TodayPage() {
   const user = await requireUser();
   const state = await getAppStateForUser(user);
   const pending = state.drafts.filter((draft) => draft.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const today = new Date().toDateString();
-  const appointments = state.appointments.filter((item) => new Date(item.start).toDateString() === today && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
+  const now = new Date();
+  const timeZone = state.organization.timezone;
+  const officeDay = getOfficeDay(now, timeZone);
+  const appointments = state.appointments.filter((item) => isSameOfficeDay(item.start, now, timeZone) && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
   const unread = state.conversations.reduce((sum, item) => sum + item.unread, 0);
   const qualified = state.leads.filter((lead) => ["qualified", "viewing"].includes(lead.qualification));
   const warnings = state.channels.filter((channel) => ["attention", "disconnected"].includes(channel.status) && channel.provider !== "tiktok");
   const failures = state.drafts.filter((draft) => draft.status === "failed");
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? "صباح الخير" : hour < 18 ? "مساء الخير" : "مساء الخير";
-
   const language = await getLanguage();
+  const greeting = language === "en" ? (officeDay.period === "morning" ? "Good morning" : "Good evening") : (officeDay.period === "morning" ? "صباح الخير" : "مساء الخير");
+  const dateLabel = new Intl.DateTimeFormat(language === "en" ? "en-EG" : "ar-EG", { timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+  const latestListing = [...state.listings].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   return runWithLanguage(language, () => <ServerLocalized><div className="page">
-    <PageHeader title={`${greeting}، أحمد`} description={new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()) + " — هذه أولويات مكتبك الآن."} actions={<><Link href="/inbox?simulator=true" className="btn btn-secondary"><Plus size={17} />محادثة تجريبية</Link><Link href="/review" className="btn btn-primary"><ClipboardCheck size={17} />مراجعة الردود{pending.length > 0 && <span className="rounded-full bg-on-brand/20 px-2 py-0.5 text-xs">{formatNumber(pending.length)}</span>}</Link></>} />
+    <PageHeader title={`${greeting}${language === "en" ? ", " : "، "}${user.name}`} description={`${dateLabel} · ${language === "en" ? "Your office priorities today." : "هذه أولويات مكتبك الآن."}`} actions={<><Link href="/inbox?simulator=true" className="btn btn-secondary"><Plus size={17} />محادثة تجريبية</Link><Link href="/review" className="btn btn-primary"><ClipboardCheck size={17} />مراجعة الردود{pending.length > 0 && <span className="rounded-full bg-on-brand/20 px-2 py-0.5 text-xs">{formatNumber(pending.length)}</span>}</Link></>} />
 
     {pending.length > 0 && <div className="mb-5 flex flex-col gap-3 border border-amber-line bg-amber-pale px-5 py-4 sm:flex-row sm:items-center"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber text-on-brand"><Clock3 size={18} /></span><div className="flex-1"><h3 className="text-[15px] text-amber-ink">قرارك مطلوب قبل إرسال أي رد</h3><p className="mt-0.5 text-sm text-amber-ink">أقدم مسودة تنتظر {relativeTime(pending[0].createdAt).replace("منذ ", "")}. راجع الوحدات المرتبطة والسياق قبل الاعتماد.</p></div><Link href={`/review?draft=${pending[0].id}`} className="btn btn-amber btn-sm">ابدأ بالأقدم<ArrowLeft size={15} /></Link></div>}
 
-    <section className="surface mb-6 grid grid-cols-2 lg:grid-cols-4" aria-label="ملخص العمل">
+    <section className="surface mb-6 grid grid-cols-2 gap-px bg-line lg:grid-cols-4" aria-label="ملخص العمل">
       {[ 
         { label: "بانتظار المراجعة", value: pending.length, note: "كل الردود تحت إشرافك", icon: ClipboardCheck, href: "/review", tone: "text-amber" },
         { label: "رسائل غير مقروءة", value: unread, note: `${state.conversations.filter((item) => item.unread > 0).length} محادثات مفتوحة`, icon: Inbox, href: "/inbox", tone: "text-accent" },
-        { label: "معاينات اليوم", value: appointments.length, note: appointments[0] ? `التالية ${formatTime(appointments[0].start)}` : "لا مواعيد اليوم", icon: CalendarDays, href: "/calendar", tone: "text-blue" },
+        { label: "معاينات اليوم", value: appointments.length, note: appointments[0] ? `التالية ${formatTime(appointments[0].start, timeZone)}` : "لا مواعيد اليوم", icon: CalendarDays, href: "/calendar", tone: "text-blue" },
         { label: "عملاء مؤهلون", value: qualified.length, note: `${state.listings.filter((item) => item.status === "available").length} وحدات متاحة حاليًا`, icon: TrendingUp, href: "/leads", tone: "text-accent" },
-      ].map((metric, index) => <Link href={metric.href} key={metric.label} className={`relative p-5 transition hover:bg-surface-2 ${index % 2 === 0 ? "border-l border-line" : ""} ${index < 2 ? "max-lg:border-b max-lg:border-line" : ""} ${index === 1 ? "lg:border-l lg:border-line" : ""} ${index === 2 ? "lg:border-l lg:border-line" : ""}`}>
+      ].map((metric) => <Link href={metric.href} key={metric.label} className="relative min-w-0 bg-surface p-4 transition hover:bg-surface-2 sm:p-5">
         <div className="flex items-center justify-between"><span className="text-sm text-muted">{metric.label}</span><metric.icon size={18} className={metric.tone} /></div><p className="tabular mt-3 font-display text-[30px] font-semibold leading-none">{formatNumber(metric.value)}</p><p className="mt-2 text-xs text-muted">{metric.note}</p>
       </Link>)}
     </section>
@@ -60,10 +64,10 @@ export default async function TodayPage() {
       </section>
 
       <section className="surface">
-        <div className="panel-header"><div><h2>خط اليوم</h2><p className="mt-1 text-xs text-muted">المعاينات حسب التوقيت المحلي</p></div><Link href="/calendar" className="icon-btn" aria-label="فتح التقويم"><CalendarDays size={18} /></Link></div>
+        <div className="panel-header"><div><h2>خط اليوم</h2><p className="mt-1 text-xs text-muted">المعاينات حسب توقيت المكتب</p></div><Link href="/calendar" className="icon-btn" aria-label="فتح التقويم"><CalendarDays size={18} /></Link></div>
         <div className="p-5">{appointments.map((appointment, index) => {
           const listing = state.listings.find((item) => item.id === appointment.listingId); const contact = state.contacts.find((item) => item.id === appointment.contactId); const agent = state.users.find((item) => item.id === appointment.agentId);
-          return <Link href={`/calendar?appointment=${appointment.id}`} key={appointment.id} className="group relative flex gap-4 pb-6 last:pb-0"><div className="w-14 flex-none pt-0.5 text-xs font-semibold tabular">{formatTime(appointment.start)}</div><div className="relative flex w-4 justify-center"><span className={`z-10 mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface ring-1 ${appointment.status === "confirmed" ? "bg-lagoon ring-lagoon" : "bg-amber ring-amber"}`} />{index < appointments.length - 1 && <span className="absolute top-4 h-full w-px bg-line" />}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h3 className="truncate text-sm">{contact?.name}</h3><Badge tone={appointment.status === "confirmed" ? "green" : "amber"}>{appointment.status === "confirmed" ? "مؤكدة" : "مقترحة"}</Badge></div><p className="mt-1 text-sm text-ink-soft">{listing?.externalId} · {listing?.neighborhood}</p><p className="mt-1 text-xs text-muted">{agent?.name}</p></div></Link>;
+          return <Link href={`/calendar?appointment=${appointment.id}`} key={appointment.id} className="group relative flex gap-4 pb-6 last:pb-0"><div className="w-14 flex-none pt-0.5 text-xs font-semibold tabular">{formatTime(appointment.start, timeZone)}</div><div className="relative flex w-4 justify-center"><span className={`z-10 mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface ring-1 ${appointment.status === "confirmed" ? "bg-lagoon ring-lagoon" : "bg-amber ring-amber"}`} />{index < appointments.length - 1 && <span className="absolute top-4 h-full w-px bg-line" />}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h3 className="truncate text-sm">{contact?.name}</h3><Badge tone={appointment.status === "confirmed" ? "green" : "amber"}>{appointment.status === "confirmed" ? "مؤكدة" : "مقترحة"}</Badge></div><p className="mt-1 text-sm text-ink-soft">{listing?.externalId} · {listing?.neighborhood}</p><p className="mt-1 text-xs text-muted">{agent?.name}</p></div></Link>;
         })}{!appointments.length && <div className="empty-state px-2"><CalendarDays size={32} /><p>لا معاينات مسجلة اليوم.</p><Link href="/calendar?new=true" className="btn btn-secondary btn-sm mt-4">إضافة معاينة</Link></div>}</div>
       </section>
     </div>
@@ -76,6 +80,7 @@ export default async function TodayPage() {
         <div className="mt-3 flex items-center gap-3 rounded-md bg-pale p-3"><Sparkles size={18} className="text-accent" /><p className="flex-1 text-xs text-ink-soft">المحاكي يعمل بكامل الوظائف. الإرسال الحقيقي يتطلب بيانات اعتماد القنوات.</p><Badge tone="green">جاهز</Badge></div>
       </div></section>
     </div>
-    <div className="mt-5 flex items-center gap-2 text-xs text-muted"><RefreshCw size={13} />آخر تحديث للمخزون: {relativeTime([...state.listings].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0].updatedAt)} · التوصيات تُقرأ من قاعدة البيانات وقت كل رد.</div>
+    <DevelopmentNews feed={state.developmentNews} asOf={now.getTime()} />
+    {latestListing && <div className="mt-5 flex items-center gap-2 text-xs text-muted"><RefreshCw size={13} />آخر تحديث للمخزون: {relativeTime(latestListing.updatedAt)} · التوصيات تُقرأ من قاعدة البيانات وقت كل رد.</div>}
   </div></ServerLocalized>);
 }

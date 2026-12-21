@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Bell, BrainCircuit, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleAlert,
@@ -35,6 +35,7 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navigation = useRef<HTMLDivElement>(null);
   // Desktop navigation rail can be minimized to icons only; the choice persists per browser.
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem("akarino-sidebar-collapsed") === "1"; } catch { return false; }
@@ -54,6 +55,17 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
   const unreadNotifications = state.notifications.filter((item) => !item.read).length;
   const integrationWarnings = state.channels.filter((item) => item.status === "attention").length + state.appointments.filter((item) => item.syncStatus === "failed" || item.syncStatus === "conflict").length;
   const todayAppointments = state.appointments.filter((item) => new Date(item.start).toDateString() === new Date().toDateString() && !["cancelled", "completed"].includes(item.status)).length;
+
+  useEffect(() => {
+    const container = navigation.current;
+    const active = container?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (container && active) {
+      const outer = container.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      if (item.top < outer.top) container.scrollTop -= outer.top - item.top;
+      else if (item.bottom > outer.bottom) container.scrollTop += item.bottom - outer.bottom;
+    }
+  }, [pathname, collapsed, mobileOpen]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -91,7 +103,7 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
     const Icon = item.icon;
     const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
     const count = item.count === "review" ? pending : item.count === "unread" ? unread : 0;
-    return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={cn("nav-link", active && "active")} aria-current={active ? "page" : undefined} title={item.label}>
+    return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={cn("nav-link", active && "active")} aria-label={item.label} aria-current={active ? "page" : undefined} title={item.label}>
       <Icon size={18} strokeWidth={1.8} /><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count">{formatNumber(count)}</span>}
     </Link>;
   }
@@ -103,10 +115,10 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
         <Link href="/today" className="brand-link" title="عقارينو"><BrandLogo /><span className="brand-sub">مكتب المبيعات العقارية</span></Link>
         <button type="button" onClick={toggleCollapsed} className="icon-btn brand-toggle desktop-only" aria-label={collapsed ? "توسيع القائمة الجانبية" : "تصغير القائمة الجانبية"} title={collapsed ? "توسيع القائمة الجانبية" : "تصغير القائمة الجانبية"}>{collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
       </div>
-      <div className="nav-scroll">
-        <nav className="nav-section">{mainNav.map(navItem)}</nav>
+      <div className="nav-scroll" ref={navigation}>
+        <nav aria-label="مساحة العمل"><div className="nav-section"><div className="nav-section-label">مساحة العمل</div>{mainNav.map(navItem)}</div>
         <div className="nav-section"><div className="nav-section-label">الجودة والتحكم</div>{intelligenceNav.map(navItem)}</div>
-        <div className="nav-section"><div className="nav-section-label">المنظمة</div>{navItem({ href: "/settings", label: "الإعدادات", icon: Settings })}</div>
+        <div className="nav-section"><div className="nav-section-label">المنظمة</div>{navItem({ href: "/settings", label: "الإعدادات", icon: Settings })}</div></nav>
       </div>
       <div className="sidebar-footer"><div className="supervised-card"><div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={17} className="text-gold" />الوضع تحت الإشراف</div><p>كل رد ذكي يحتاج اعتمادًا بشريًا. الإرسال التلقائي متوقف.</p></div><div className="mt-3 flex items-center justify-between text-[11px] text-sidebar-label"><span>بيئة تجريبية آمنة</span><span>{formatNumber(todayAppointments)} معاينات اليوم</span></div></div>
     </aside>
@@ -141,7 +153,7 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
       <main className="app-main">{children}</main>
     </div>
     <Modal open={searchOpen} onOpenChange={setSearchOpen} title="بحث في مساحة العمل" description="ابحث باسم العميل أو اسم المستخدم أو كود الوحدة أو المنطقة.">
-      <div className="relative"><Search size={18} className="absolute top-3 right-3 text-muted" /><input autoFocus className="field pr-10" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="مثال: مي خالد أو NC-104" /></div>
+      <div className="relative"><Search size={18} className="absolute top-3 start-3 text-muted" /><input autoFocus className="field ps-10" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="مثال: مي خالد أو NC-104" /></div>
       {!query && <div className="py-8 text-center text-sm text-muted">اكتب كلمة للبحث في المحادثات والوحدات.</div>}
       {query && <div className="mt-4">
         <p className="mb-2 text-xs font-semibold text-muted">المحادثات</p>{results.conversations.map((conversation) => { const contact = state.contacts.find((item) => item.id === conversation.contactId); return <Link key={conversation.id} href={`/inbox?conversation=${conversation.id}`} onClick={() => setSearchOpen(false)} className="flex items-center gap-3 border-b border-line py-3 hover:bg-surface-2"><ChannelIcon provider={conversation.provider} /><span className="flex-1"><span className="block text-sm font-semibold">{contact?.name}</span><span className="block text-xs text-muted" dir="ltr">@{contact?.username}</span></span><Badge>{conversation.type === "comment" ? "تعليق" : "خاص"}</Badge></Link>; })}{!results.conversations.length && <p className="py-2 text-xs text-faint">لا توجد محادثات مطابقة.</p>}

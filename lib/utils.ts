@@ -40,8 +40,8 @@ export function formatDate(value: string, options?: Intl.DateTimeFormatOptions):
   return new Intl.DateTimeFormat(locale(), options || { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
 }
 
-export function formatTime(value: string): string {
-  return new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" }).format(new Date(value));
+export function formatTime(value: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(value));
 }
 
 export function relativeTime(value: string): string {
