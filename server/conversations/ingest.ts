@@ -46,8 +46,8 @@ export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promi
 }
 
 export async function markWebhookProcessed(externalEventId: string, error?: string): Promise<void> {
+  void error;
   await transact((store) => {
-    const record = store.secrets.webhookEvents.find((item) => item.externalEventId === externalEventId);
-    if (record) { record.status = error ? "failed" : "processed"; record.error = error; record.processedAt = now(); if (error) record.rawPayload = "[REDACTED_AFTER_FAILURE]"; }
+    store.secrets.webhookEvents = store.secrets.webhookEvents.filter((item) => item.externalEventId !== externalEventId);
   });
 }
