@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Bell, BrainCircuit, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleAlert,
-  ClipboardCheck, Inbox, LayoutDashboard, LogOut, Menu, PlugZap, Search, Settings, ShieldCheck, UsersRound,
+  ClipboardCheck, Inbox, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Search, Settings, ShieldCheck, UsersRound,
 } from "lucide-react";
 import type { AppState, User } from "@/server/db/types";
 import { cn, formatNumber, relativeTime } from "@/lib/utils";
@@ -35,6 +35,17 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Desktop navigation rail can be minimized to icons only; the choice persists per browser.
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("akarino-sidebar-collapsed") === "1"; } catch { return false; }
+  });
+  function toggleCollapsed() {
+    setCollapsed((current) => {
+      const next = !current;
+      try { localStorage.setItem("akarino-sidebar-collapsed", next ? "1" : "0"); } catch { /* private mode */ }
+      return next;
+    });
+  }
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -80,15 +91,18 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
     const Icon = item.icon;
     const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
     const count = item.count === "review" ? pending : item.count === "unread" ? unread : 0;
-    return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={cn("nav-link", active && "active")} aria-current={active ? "page" : undefined}>
-      <Icon size={18} strokeWidth={1.8} /><span>{item.label}</span>{count > 0 && <span className="nav-count">{formatNumber(count)}</span>}
+    return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={cn("nav-link", active && "active")} aria-current={active ? "page" : undefined} title={item.label}>
+      <Icon size={18} strokeWidth={1.8} /><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count">{formatNumber(count)}</span>}
     </Link>;
   }
 
-  return <LocalizedTree><div className="app-shell">
+  return <LocalizedTree><div className={cn("app-shell", collapsed && "sidebar-collapsed")}>
     {mobileOpen && <button className="fixed inset-0 z-30 bg-black/30 mobile-only" onClick={() => setMobileOpen(false)} aria-label="إغلاق القائمة" />}
     <aside className={cn("sidebar", mobileOpen && "mobile-open")} aria-label="التنقل الرئيسي">
-      <Link href="/today" className="brand"><BrandLogo /><span className="brand-sub">مكتب المبيعات العقارية</span></Link>
+      <div className="brand">
+        <Link href="/today" className="brand-link" title="عقارينو"><BrandLogo /><span className="brand-sub">مكتب المبيعات العقارية</span></Link>
+        <button type="button" onClick={toggleCollapsed} className="icon-btn brand-toggle desktop-only" aria-label={collapsed ? "توسيع القائمة الجانبية" : "تصغير القائمة الجانبية"} title={collapsed ? "توسيع القائمة الجانبية" : "تصغير القائمة الجانبية"}>{collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
+      </div>
       <div className="nav-scroll">
         <nav className="nav-section">{mainNav.map(navItem)}</nav>
         <div className="nav-section"><div className="nav-section-label">الجودة والتحكم</div>{intelligenceNav.map(navItem)}</div>

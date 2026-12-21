@@ -16,7 +16,7 @@ export async function createDraft(conversationId: string, sourceMessageId: strin
     store.drafts.filter((item) => item.conversationId === conversationId && item.status === "pending").forEach((item) => { item.status = "stale"; });
     const draft: ReplyDraft = { id: id("draft"), organizationId: store.organization.id, conversationId, sourceMessageId, conversationVersion: current.version, language: output.language, intent: output.intent, text: output.reply_text, listingIds: output.listing_ids, leadUpdates: output.lead_updates, proposedAction: output.proposed_action, confidence: output.confidence, requiresHuman: true, reasonCodes: output.reason_codes, status: "pending", createdAt: now() };
     store.drafts.unshift(draft); current.status = "waiting_review";
-    store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, title: "مسودة جديدة بانتظار المراجعة", detail: `${current.type === "comment" ? "تعليق عام" : "رسالة خاصة"} — ثقة ${Math.round(output.confidence * 100)}٪`, kind: "review", href: `/review?draft=${draft.id}`, read: false, createdAt: now() });
+    store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, userId: current.assigneeId || undefined, title: "مسودة جديدة بانتظار المراجعة", detail: `${current.type === "comment" ? "تعليق عام" : "رسالة خاصة"} — ثقة ${Math.round(output.confidence * 100)}٪`, kind: "review", href: `/review?draft=${draft.id}`, read: false, createdAt: now() });
     audit(store, { actorId, action: "ai.draft_created", entityType: "reply_draft", entityId: draft.id, metadata: { conversationId, intent: output.intent, confidence: output.confidence } });
     return draft.id;
   });

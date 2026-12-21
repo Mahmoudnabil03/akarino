@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, CheckCheck, CircleAlert, Clock3, Inbox as InboxIcon, Info, ListFilter, MessageSquareText, NotebookPen, Pause, Play, Plus, Search, Send, UserRound, UserRoundCheck } from "lucide-react";
+import { Bot, CheckCheck, CircleAlert, Clock3, Inbox as InboxIcon, ListFilter, MessageSquareText, NotebookPen, PanelRight, Pause, Play, Plus, Search, Send, UserRound, UserRoundCheck } from "lucide-react";
 import type { AppState, User } from "@/server/db/types";
-import { addInternalNoteAction, assignConversationAction, markConversationReadAction, regenerateDraftAction, sendManualReplyAction, setConversationModeAction } from "@/server/actions/conversations";
+import { addInternalNoteAction, markConversationReadAction, regenerateDraftAction, sendManualReplyAction, setConversationModeAction } from "@/server/actions/conversations";
+import { AssignAgentControl } from "@/components/assignment/assignment-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChannelIcon } from "@/components/ui/channel-icon";
@@ -70,21 +71,21 @@ export function InboxWorkspace({ state, initialConversationId, openSimulator, us
       const hasReview = state.drafts.some((draft) => draft.conversationId === conversation.id && draft.status === "pending"); const assignee = state.users.find((user) => user.id === conversation.assigneeId);
       return <button key={conversation.id} onClick={() => selectConversation(conversation.id)} className={cn("w-full border-b border-line px-4 py-3 text-right transition hover:bg-surface-2", selected?.id === conversation.id && "bg-pale shadow-[inset_-3px_0_var(--lagoon)]")} aria-pressed={selected?.id === conversation.id}>
         <div className="flex items-center gap-2"><span className="relative flex-none"><span className="avatar" style={{ background: itemContact?.avatarColor + "33" }}>{itemContact?.name.slice(0, 1)}</span><span className="absolute -bottom-1 -left-1 rounded-full border border-surface bg-surface p-0.5 text-muted"><ChannelIcon provider={conversation.provider} size={11} /></span></span><div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className={cn("truncate text-sm", conversation.unread > 0 && "font-semibold")}>{itemContact?.name}</span><span className="flex-none text-[10px] text-muted">{relativeTime(conversation.lastMessageAt)}</span></div><div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted"><span>{providerLabels[conversation.provider]}</span>·<span>{conversation.type === "comment" ? "تعليق عام" : "خاص"}</span>{assignee && <>·<span>{assignee.name.split(" ")[0]}</span></>}</div></div></div>
-        <p className={cn("mt-2 line-clamp-1 text-xs text-muted", conversation.unread > 0 && "font-medium text-ink-soft")}>{last?.text || "لا توجد رسائل"}</p><div className="mt-2 flex items-center gap-1.5">{conversation.unread > 0 && <Badge tone="green">{formatNumber(conversation.unread)} جديد</Badge>}{hasReview && <Badge tone="amber">مراجعة</Badge>}{conversation.aiMode !== "supervised" && <Badge tone="neutral"><UserRound size={11} />{conversation.aiMode === "human" ? "تولي بشري" : "متوقف"}</Badge>}</div>
+        <p className={cn("mt-2 line-clamp-1 text-xs text-muted", conversation.unread > 0 && "font-medium text-ink-soft")}>{last?.text || "لا توجد رسائل"}</p><div className="mt-2 flex items-center gap-1.5">{conversation.unread > 0 && <Badge tone="green">{formatNumber(conversation.unread)} جديد</Badge>}{!conversation.assigneeId && <Badge tone="amber">بانتظار الإسناد</Badge>}{hasReview && <Badge tone="amber">مراجعة</Badge>}{conversation.aiMode !== "supervised" && <Badge tone="neutral"><UserRound size={11} />{conversation.aiMode === "human" ? "تولي بشري" : "متوقف"}</Badge>}</div>
       </button>;
     })}{!filtered.length && <div className="p-6 text-center text-sm text-muted"><Search size={25} className="mx-auto mb-2" />لا توجد محادثات بهذه المرشحات.<button className="link mt-2 block w-full" onClick={() => { setQuery(""); setChannel("all"); setStatus("all"); }}>مسح المرشحات</button></div>}</div>
   </div>;
 
   return <LocalizedTree><>
-    <div className="flex h-[calc(100dvh-64px)] min-h-[560px] overflow-hidden max-md:h-[calc(100dvh-58px)]">
-      <aside className="hidden w-[302px] flex-none border-l border-line md:block">{listContent}</aside>
+    <div className="inbox-row flex h-[calc(100dvh-64px)] min-h-[560px] overflow-hidden max-md:h-[calc(100dvh-58px)]">
+      <aside className="hidden w-[302px] flex-none border-r border-line md:block">{listContent}</aside>
       <section className="flex min-w-0 flex-1 flex-col bg-surface-2">
         {selected ? <>
           <header className="flex min-h-[70px] flex-none items-center gap-3 border-b border-line bg-surface px-3 sm:px-4"><button className="icon-btn md:hidden" onClick={() => setMobileList(true)} aria-label="فتح قائمة المحادثات"><InboxIcon size={20} /></button><span className="avatar avatar-lg hidden sm:inline-flex" style={{ background: contact?.avatarColor + "33" }}>{contact?.name.slice(0, 1)}</span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h2 className="truncate text-[15px]">{contact?.name}</h2><span className="text-muted"><ChannelIcon provider={selected.provider} size={15} /></span>{selected.type === "comment" && <Badge tone="blue">تعليق عام</Badge>}</div><p className="mt-0.5 truncate text-[11px] text-muted">{selected.subject || `@${contact?.username}`} {selected.replyWindowEndsAt && new Date(selected.replyWindowEndsAt) > new Date() && <>· نافذة الرد حتى {formatTime(selected.replyWindowEndsAt)}</>}</p></div>
-            <select aria-label="مسؤول المحادثة" className="hidden max-w-[130px] border-0 bg-transparent text-xs text-muted lg:block" value={selected.assigneeId || ""} disabled={user.role === "agent" || busy !== ""} onChange={(event) => run("assign", assignConversationAction(selected.id, event.target.value))}>{state.users.filter((item) => item.active).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select>
+            {user.role === "admin" && <div className="hidden lg:block"><AssignAgentControl recordType="conversation" recordId={selected.id} isAssigned={Boolean(selected.assigneeId)} recordLabel="المحادثة" agents={state.users.filter((item) => item.active && item.role === "agent")} /></div>}
             <Button variant="secondary" size="sm" className="hide-small" onClick={() => openSimulatorForCurrent(true)}><Play size={14} />رد العميل</Button>
             {selected.aiMode === "supervised" ? <><Button variant="secondary" size="sm" onClick={() => run("human", setConversationModeAction(selected.id, "human"))} loading={busy === "human"}><UserRoundCheck size={15} /><span className="hide-small">تولي المحادثة</span></Button><button className="icon-btn" onClick={() => run("pause", setConversationModeAction(selected.id, "paused"))} title="إيقاف الوكيل مؤقتًا" aria-label="إيقاف الوكيل مؤقتًا"><Pause size={18} /></button></> : <Button variant="secondary" size="sm" onClick={() => run("resume", setConversationModeAction(selected.id, "supervised"))} loading={busy === "resume"}><Bot size={15} />استئناف الوكيل</Button>}
-            <button className="icon-btn xl:hidden" onClick={() => setMobileContext(true)} aria-label="بيانات العميل"><Info size={20} /></button>
+            <button className="icon-btn" onClick={() => setMobileContext(true)} aria-label="تفاصيل المحادثة" title="تفاصيل المحادثة"><PanelRight size={19} /></button>
           </header>
           {selected.aiMode !== "supervised" && <div className="flex flex-none items-center gap-2 border-b border-amber-line bg-amber-pale px-4 py-2 text-xs text-amber-ink"><UserRoundCheck size={15} /><span>{selected.aiMode === "human" ? "أنت تدير هذه المحادثة يدويًا. توليد الردود الذكية متوقف." : "الوكيل متوقف مؤقتًا. يمكنك إرسال رد يدوي أو استئنافه."}</span></div>}
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6" id="message-scroll"><div className="mx-auto max-w-3xl">
@@ -104,11 +105,10 @@ export function InboxWorkspace({ state, initialConversationId, openSimulator, us
           </div></footer>
         </> : <EmptyState title="ابدأ محادثتك الأولى" description="استخدم المحاكي لاختبار رحلة عميل كاملة من الرسالة إلى الاعتماد والإرسال." action={<Button onClick={() => openSimulatorForCurrent(false)}><Plus size={16} />محادثة تجريبية</Button>} />}
       </section>
-      {selected && <aside className="hidden w-[318px] flex-none border-r border-line xl:block"><ConversationContext conversation={selected} state={state} activeDraft={pendingDraft} /></aside>}
     </div>
     <Button onClick={() => openSimulatorForCurrent(false)} className="fixed bottom-5 left-5 z-20 shadow-lg" size="sm"><Plus size={16} />محاكاة رسالة</Button>
     <SimulatorModal key={`${simulatorOpen}-${simulatorCurrent}-${selected?.id || "none"}`} open={simulatorOpen} onOpenChange={setSimulatorOpen} currentConversation={selected} startWithCurrent={simulatorCurrent} onConversation={selectSimulatorConversation} />
     <Drawer open={mobileList} onOpenChange={setMobileList} title="المحادثات"><div className="h-[calc(100dvh-150px)]">{listContent}</div></Drawer>
-    {selected && <Drawer open={mobileContext} onOpenChange={setMobileContext} title="بيانات العميل"><div className="h-[calc(100dvh-150px)]"><ConversationContext conversation={selected} state={state} activeDraft={pendingDraft} /></div></Drawer>}
+    {selected && <Drawer open={mobileContext} onOpenChange={setMobileContext} title="بيانات العميل" className="drawer-context"><div className="h-[calc(100dvh-150px)]"><ConversationContext conversation={selected} state={state} activeDraft={pendingDraft} user={user} /></div></Drawer>}
   </></LocalizedTree>;
 }

@@ -7,6 +7,7 @@ import { decryptToken } from "@/lib/encryption/token";
 import { createDraft } from "@/server/conversations/drafts";
 import { providerCapability, replyWindowState } from "@/server/ai/guardrails/policies";
 import { requireUser } from "@/server/auth/session";
+import { ASSIGN_DENIED_MESSAGE, appendAssignmentHistory, canAssignRecords } from "@/server/auth/access";
 import { getChannelAdapter } from "@/server/channels";
 import type { OutboundRequest, OutboundResult } from "@/server/channels";
 import { audit, id, now, readStore, requireRecord, transact } from "@/server/db/repository";
@@ -31,7 +32,9 @@ export async function simulateIncomingAction(input: { conversationId?: string; n
       if (!conversation) {
         const contact = { id: id("contact"), organizationId: store.organization.id, name: values.name || "عميل تجريبي", username: `simulator.${Date.now()}`, consentToContact: values.type !== "comment", avatarColor: "#79A99E", createdAt: now() };
         store.contacts.unshift(contact);
-        conversation = { id: id("conv"), organizationId: store.organization.id, contactId: contact.id, provider: "simulator", type: values.type, externalThreadId: id("sim-thread"), subject: values.type === "comment" ? "تعليق تجريبي" : undefined, status: "open", aiMode: "supervised", assigneeId: user.id, unread: 0, version: 0, lastMessageAt: now(), createdAt: now() };
+        // New conversations arrive unassigned — like webhook messages — so they land in the
+        // admin queue until an admin assigns them to a sales agent.
+        conversation = { id: id("conv"), organizationId: store.organization.id, contactId: contact.id, provider: "simulator", type: values.type, externalThreadId: id("sim-thread"), subject: values.type === "comment" ? "تعليق تجريبي" : undefined, status: "open", aiMode: "supervised", unread: 0, version: 0, lastMessageAt: now(), createdAt: now() };
         store.conversations.unshift(conversation);
       }
       const externalId = id("sim-event");
@@ -45,7 +48,7 @@ export async function simulateIncomingAction(input: { conversationId?: string; n
       conversation.status = "open";
       let lead = store.leads.find((item) => item.conversationId === conversation!.id);
       if (!lead) {
-        lead = { id: id("lead"), organizationId: store.organization.id, contactId: conversation.contactId, conversationId: conversation.id, currency: "EGP", preferredAreas: [], qualification: "new", assigneeId: conversation.assigneeId || user.id, source: conversation.provider, updatedAt: now() };
+        lead = { id: id("lead"), organizationId: store.organization.id, contactId: conversation.contactId, conversationId: conversation.id, currency: "EGP", preferredAreas: [], qualification: "new", assigneeId: conversation.assigneeId, source: conversation.provider, updatedAt: now() };
         store.leads.unshift(lead);
       }
       audit(store, { actorId: user.id, action: "conversation.message_received", entityType: "conversation", entityId: conversation.id, metadata: { provider: conversation.provider, type: conversation.type, simulated: true } });
@@ -242,18 +245,47 @@ export async function addInternalNoteAction(conversationId: string, text: string
   } catch (error) { return actionError(error); }
 }
 
-export async function assignConversationAction(conversationId: string, assigneeId: string): Promise<ActionResult> {
+// Admin-only assignment action for conversations. Keeps the linked lead ownership in sync,
+// records assignment metadata + history, and notifies the newly assigned Sales Agent.
+// Passing null (or an empty string) unassigns the conversation and returns it to the admin queue.
+export async function assignConversationAction(conversationId: string, assigneeId: string | null): Promise<ActionResult> {
   try {
-    const user = await requireUser(["admin", "manager"]);
-    await transact((store) => {
+    const actor = await requireUser();
+    if (!canAssignRecords(actor)) throw new Error(ASSIGN_DENIED_MESSAGE);
+    const targetId = assigneeId?.trim() || "";
+    const message = await transact((store) => {
       const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
-      const assignee = requireRecord(store.users.find((item) => item.id === assigneeId && item.active), "عضو الفريق");
-      conversation.assigneeId = assignee.id;
+      const contact = store.contacts.find((item) => item.id === conversation.contactId);
       const lead = store.leads.find((item) => item.conversationId === conversationId);
-      if (lead) { lead.assigneeId = assignee.id; lead.updatedAt = now(); }
-      audit(store, { actorId: user.id, action: "conversation.assigned", entityType: "conversation", entityId: conversationId, metadata: { assignee: assignee.name } });
+      const timestamp = now();
+      const previousAssigneeId = conversation.assigneeId;
+      if (!targetId) {
+        if (!previousAssigneeId && !lead?.assigneeId) return "المحادثة غير معيّنة بالفعل.";
+        appendAssignmentHistory(conversation, undefined, actor.id, timestamp);
+        if (lead) appendAssignmentHistory(lead, undefined, actor.id, timestamp);
+        audit(store, { actorId: actor.id, action: "conversation.unassigned", entityType: "conversation", entityId: conversation.id, metadata: { previousAssigneeId } });
+        return "أُلغي تعيين المحادثة وعادت إلى قائمة الإدارة المركزية.";
+      }
+      const assignee = requireRecord(store.users.find((item) => item.id === targetId && item.active), "مسؤول المبيعات");
+      appendAssignmentHistory(conversation, assignee.id, actor.id, timestamp);
+      if (lead) { appendAssignmentHistory(lead, assignee.id, actor.id, timestamp); lead.updatedAt = timestamp; }
+      if (previousAssigneeId !== assignee.id && assignee.id !== actor.id) {
+        store.notifications.unshift({
+          id: id("notice"),
+          organizationId: store.organization.id,
+          userId: assignee.id,
+          title: "تم تعيين محادثة جديدة لك",
+          detail: `${contact?.name || "عميل"} — بواسطة ${actor.name}`,
+          kind: "review",
+          href: `/inbox?conversation=${conversation.id}`,
+          read: false,
+          createdAt: timestamp,
+        });
+      }
+      audit(store, { actorId: actor.id, action: previousAssigneeId ? "conversation.reassigned" : "conversation.assigned", entityType: "conversation", entityId: conversation.id, metadata: { previousAssigneeId, newAssigneeId: assignee.id, assigneeName: assignee.name } });
+      return previousAssigneeId ? `أُعيد تعيين المحادثة إلى ${assignee.name}.` : `تم تعيين المحادثة إلى ${assignee.name}.`;
     });
-    refresh(); return actionOk("تم تحديث مسؤول المحادثة والعميل المحتمل.");
+    refresh(); return actionOk(message);
   } catch (error) { return actionError(error); }
 }
 

@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getD1, publicState, readD1Store, resetD1ProductionStore, resetD1Store, transactD1 } from "./d1-store";
-import type { AppState, AuditLog, StoreData } from "./types";
+import { scopeAppStateForUser } from "@/server/auth/access";
+import type { AppState, AuditLog, StoreData, User } from "./types";
 
 async function localStore() {
   return import("./local-store");
@@ -22,6 +23,12 @@ export async function transact<T>(mutation: (store: StoreData) => T | Promise<T>
 export async function getAppState(): Promise<AppState> {
   const store = await readStore();
   return publicState(store);
+}
+
+// Role-scoped state loader: always prefer this over getAppState() in dashboard pages and user APIs.
+export async function getAppStateForUser(user: User): Promise<AppState> {
+  const state = await getAppState();
+  return scopeAppStateForUser(state, user);
 }
 
 export async function resetDemoStore(): Promise<AppState> {

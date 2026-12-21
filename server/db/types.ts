@@ -23,6 +23,19 @@ export interface Organization {
   playbook: string;
 }
 
+export interface UserPermissions {
+  // Explicitly grants a manager read-only visibility over all leads and conversations.
+  // Admins always have full access; agents are always restricted to assigned records.
+  viewAllLeads?: boolean;
+}
+
+export interface AssignmentHistoryEntry {
+  fromAssigneeId?: string;
+  toAssigneeId?: string;
+  assignedBy: string;
+  assignedAt: string;
+}
+
 export interface User {
   id: string;
   organizationId: string;
@@ -35,6 +48,7 @@ export interface User {
   // Set when someone requests access through the public sign-up page. Cleared once an admin
   // approves the request, so the team list can tell pending requests apart from disabled members.
   requestedAt?: string;
+  permissions?: UserPermissions;
 }
 
 export interface ChannelConnection {
@@ -109,6 +123,9 @@ export interface Conversation {
   status: "open" | "waiting_review" | "resolved";
   aiMode: AiMode;
   assigneeId?: string;
+  assignedBy?: string;
+  assignedAt?: string;
+  assignmentHistory?: AssignmentHistoryEntry[];
   unread: number;
   version: number;
   lastMessageAt: string;
@@ -144,6 +161,9 @@ export interface Lead {
   timing?: string;
   qualification: "new" | "qualifying" | "qualified" | "viewing" | "won" | "lost";
   assigneeId?: string;
+  assignedBy?: string;
+  assignedAt?: string;
+  assignmentHistory?: AssignmentHistoryEntry[];
   source: Provider;
   notes?: string;
   updatedAt: string;
@@ -308,6 +328,8 @@ export interface AuditLog {
 export interface AppNotification {
   id: string;
   organizationId: string;
+  // When set, only this user receives the notification. When omitted, only admins see it.
+  userId?: string;
   title: string;
   detail: string;
   kind: "review" | "warning" | "appointment";

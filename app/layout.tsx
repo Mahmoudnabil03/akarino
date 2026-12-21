@@ -1,4 +1,5 @@
 ﻿import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Alexandria, IBM_Plex_Sans_Arabic } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
@@ -25,7 +26,32 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return runWithLanguage(language, () => (
     <html lang={language} dir={language === "ar" ? "rtl" : "ltr"} data-theme="dark" suppressHydrationWarning className={`${alexandria.variable} ${ibmPlex.variable}`}>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
-      <body><FirebaseSessionSync /><I18nProvider initialLanguage={language}><ToastProvider>{children}</ToastProvider></I18nProvider></body>
+      <body>
+        <FirebaseSessionSync />
+        {/* Facebook Login SDK for the "Assets" Meta app (1256641333694154), Graph API v24.0. */}
+        <Script id="facebook-jssdk" strategy="afterInteractive">
+          {`window.fbAsyncInit = function() {
+    FB.init({
+      appId      : '1256641333694154',
+      cookie     : true,
+      xfbml      : true,
+      version    : 'v24.0'
+    });
+
+    FB.AppEvents.logPageView();   
+
+  };
+
+  (function(d, s, id){
+     var js, fjs = d.getElementsByTagName(s)[0];
+     if (d.getElementById(id)) {return;}
+     js = d.createElement(s); js.id = id;
+     js.src = "https://connect.facebook.net/en_US/sdk.js";
+     fjs.parentNode.insertBefore(js, fjs);
+   }(document, 'script', 'facebook-jssdk'));`}
+        </Script>
+        <I18nProvider initialLanguage={language}><ToastProvider>{children}</ToastProvider></I18nProvider>
+      </body>
     </html>
   ));
 }

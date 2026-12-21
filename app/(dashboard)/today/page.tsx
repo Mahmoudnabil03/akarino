@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, CircleAlert, ClipboardCheck, Clock3, Inbox, Plus, RefreshCw, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
-import { getAppState } from "@/server/db/repository";
+import { requireUser } from "@/server/auth/session";
+import { getAppStateForUser } from "@/server/db/repository";
 import { Badge } from "@/components/ui/badge";
 import { ChannelIcon } from "@/components/ui/channel-icon";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "اليوم" };
 
 export default async function TodayPage() {
-  const state = await getAppState();
+  const user = await requireUser();
+  const state = await getAppStateForUser(user);
   const pending = state.drafts.filter((draft) => draft.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const today = new Date().toDateString();
   const appointments = state.appointments.filter((item) => new Date(item.start).toDateString() === today && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));

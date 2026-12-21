@@ -2,15 +2,76 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { ACCESS_DENIED_MESSAGE, ASSIGN_DENIED_MESSAGE, canAssignRecords, canMutateConversation, canMutateLead } from "@/server/auth/access";
 import { requireUser } from "@/server/auth/session";
-import { audit, now, requireRecord, transact } from "@/server/db/repository";
+import { audit, id, now, requireRecord, transact } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
 
 const leadSchema = z.object({
   intent: z.enum(["rent", "sale"]).optional(), budgetMin: z.coerce.number().nonnegative().optional(), budgetMax: z.coerce.number().nonnegative().optional(),
   bedrooms: z.coerce.number().int().min(0).max(50).optional(), preferredAreas: z.array(z.string()).max(10),
-  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().min(1), notes: z.string().max(3000).optional(),
+  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().optional(), notes: z.string().max(3000).optional(),
 }).refine((value) => value.budgetMin === undefined || value.budgetMax === undefined || value.budgetMin <= value.budgetMax, { message: "الحد الأدنى للميزانية يجب ألا يتجاوز الحد الأقصى." });
+
+function appendHistory<T extends { assigneeId?: string; assignedBy?: string; assignedAt?: string; assignmentHistory?: Array<{ fromAssigneeId?: string; toAssigneeId?: string; assignedBy: string; assignedAt: string }> }>(
+  record: T,
+  toAssigneeId: string | undefined,
+  assignedBy: string,
+  timestamp: string,
+): void {
+  const fromAssigneeId = record.assigneeId;
+  record.assigneeId = toAssigneeId;
+  record.assignedBy = assignedBy;
+  record.assignedAt = timestamp;
+  const history = [...(record.assignmentHistory || []), { fromAssigneeId, toAssigneeId, assignedBy, assignedAt: timestamp }];
+  record.assignmentHistory = history.slice(-50);
+}
+
+// Admin-only assignment action for leads. Keeps the linked conversation ownership in sync,
+// records assignment metadata + history, and notifies the newly assigned Sales Agent.
+export async function assignLeadAction(leadId: string, assigneeId: string | null): Promise<ActionResult> {
+  try {
+    const actor = await requireUser();
+    if (!canAssignRecords(actor)) throw new Error(ASSIGN_DENIED_MESSAGE);
+    const targetId = assigneeId?.trim() || "";
+    const message = await transact((store) => {
+      const lead = requireRecord(store.leads.find((item) => item.id === leadId), "العميل المحتمل");
+      const contact = store.contacts.find((item) => item.id === lead.contactId);
+      const conversation = store.conversations.find((item) => item.id === lead.conversationId);
+      const timestamp = now();
+      const previousAssigneeId = lead.assigneeId;
+      if (!targetId) {
+        if (!previousAssigneeId && !conversation?.assigneeId) return "العميل غير معيّن بالفعل.";
+        appendHistory(lead, undefined, actor.id, timestamp);
+        lead.updatedAt = timestamp;
+        if (conversation) appendHistory(conversation, undefined, actor.id, timestamp);
+        audit(store, { actorId: actor.id, action: "lead.unassigned", entityType: "lead", entityId: lead.id, metadata: { conversationId: lead.conversationId, previousAssigneeId } });
+        return "أُلغي تعيين العميل وعاد إلى قائمة الإدارة المركزية.";
+      }
+      const assignee = requireRecord(store.users.find((item) => item.id === targetId && item.active), "مسؤول المبيعات");
+      appendHistory(lead, assignee.id, actor.id, timestamp);
+      lead.updatedAt = timestamp;
+      if (conversation) appendHistory(conversation, assignee.id, actor.id, timestamp);
+      if (previousAssigneeId !== assignee.id && assignee.id !== actor.id) {
+        store.notifications.unshift({
+          id: id("notice"),
+          organizationId: store.organization.id,
+          userId: assignee.id,
+          title: "تم تعيين عميل محتمل جديد لك",
+          detail: `${contact?.name || "عميل"} — بواسطة ${actor.name}`,
+          kind: "review",
+          href: `/leads?lead=${lead.id}`,
+          read: false,
+          createdAt: timestamp,
+        });
+      }
+      audit(store, { actorId: actor.id, action: previousAssigneeId ? "lead.reassigned" : "lead.assigned", entityType: "lead", entityId: lead.id, metadata: { conversationId: lead.conversationId, previousAssigneeId, newAssigneeId: assignee.id, assigneeName: assignee.name } });
+      return previousAssigneeId ? `أُعيد تعيين العميل إلى ${assignee.name}.` : `تم تعيين العميل إلى ${assignee.name}.`;
+    });
+    revalidatePath("/", "layout");
+    return actionOk(message);
+  } catch (error) { return actionError(error); }
+}
 
 export async function updateLeadAction(leadId: string, input: unknown): Promise<ActionResult> {
   try {
@@ -18,10 +79,34 @@ export async function updateLeadAction(leadId: string, input: unknown): Promise<
     const values = leadSchema.parse(input);
     await transact((store) => {
       const lead = requireRecord(store.leads.find((item) => item.id === leadId), "العميل المحتمل");
-      if (user.role === "agent" && lead.assigneeId && lead.assigneeId !== user.id) throw new Error("يمكنك تعديل العملاء المسندين إليك فقط.");
-      if (user.role === "agent" && values.assigneeId !== lead.assigneeId && values.assigneeId !== user.id) throw new Error("مسؤول المبيعات يمكنه إسناد العميل لنفسه فقط؛ التعيين لعضو آخر يتطلب مدير المبيعات.");
-      requireRecord(store.users.find((item) => item.id === values.assigneeId), "مسؤول العميل");
-      Object.assign(lead, values, { updatedAt: now() });
+      if (!canMutateLead(user, lead)) throw new Error(ACCESS_DENIED_MESSAGE);
+      const requestedAssignee = values.assigneeId?.trim() || "";
+      const currentAssignee = lead.assigneeId || "";
+      // Only Admins can change ownership. Reject any non-admin attempt to assign or reassign.
+      if (requestedAssignee !== currentAssignee) {
+        if (!canAssignRecords(user)) throw new Error(ASSIGN_DENIED_MESSAGE);
+      }
+      const { assigneeId: _ignored, ...leadFields } = values;
+      void _ignored;
+      Object.assign(lead, leadFields, { updatedAt: now() });
+      if (canAssignRecords(user) && requestedAssignee !== currentAssignee) {
+        const timestamp = now();
+        const conversation = store.conversations.find((item) => item.id === lead.conversationId);
+        if (!requestedAssignee) {
+          appendHistory(lead, undefined, user.id, timestamp);
+          if (conversation) appendHistory(conversation, undefined, user.id, timestamp);
+          audit(store, { actorId: user.id, action: "lead.unassigned", entityType: "lead", entityId: lead.id, metadata: { conversationId: lead.conversationId, previousAssigneeId: currentAssignee || undefined } });
+        } else {
+          const assignee = requireRecord(store.users.find((item) => item.id === requestedAssignee && item.active), "مسؤول العميل");
+          appendHistory(lead, assignee.id, user.id, timestamp);
+          if (conversation) appendHistory(conversation, assignee.id, user.id, timestamp);
+          if (assignee.id !== user.id) {
+            const contact = store.contacts.find((item) => item.id === lead.contactId);
+            store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, userId: assignee.id, title: "تم تعيين عميل محتمل جديد لك", detail: `${contact?.name || "عميل"} — بواسطة ${user.name}`, kind: "review", href: `/leads?lead=${lead.id}`, read: false, createdAt: timestamp });
+          }
+          audit(store, { actorId: user.id, action: currentAssignee ? "lead.reassigned" : "lead.assigned", entityType: "lead", entityId: lead.id, metadata: { conversationId: lead.conversationId, previousAssigneeId: currentAssignee || undefined, newAssigneeId: assignee.id, assigneeName: assignee.name } });
+        }
+      }
       audit(store, { actorId: user.id, action: "lead.updated", entityType: "lead", entityId: leadId, metadata: { qualification: values.qualification } });
     });
     revalidatePath("/leads"); revalidatePath("/inbox"); revalidatePath("/today");
@@ -57,6 +142,11 @@ export async function updateContactAction(contactId: string, input: { name: stri
     if (input.email && !z.string().email().safeParse(input.email).success) throw new Error("البريد الإلكتروني غير صالح.");
     await transact((store) => {
       const contact = requireRecord(store.contacts.find((item) => item.id === contactId), "جهة الاتصال");
+      if (user.role !== "admin") {
+        const ownsLead = store.leads.some((item) => item.contactId === contactId && canMutateLead(user, item));
+        const ownsConv = store.conversations.some((item) => item.contactId === contactId && canMutateConversation(user, item));
+        if (!ownsLead && !ownsConv) throw new Error(ACCESS_DENIED_MESSAGE);
+      }
       Object.assign(contact, { name: input.name.trim(), phone: input.phone?.trim() || undefined, email: input.email?.trim() || undefined, consentToContact: input.consentToContact });
       audit(store, { actorId: user.id, action: "contact.updated", entityType: "contact", entityId: contactId, metadata: { consentToContact: input.consentToContact } });
     });

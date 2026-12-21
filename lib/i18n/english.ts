@@ -57,6 +57,9 @@
   "هذا البريد مسجل بالفعل. سجّل الدخول بكلمة المرور الصحيحة أو استخدم بريدًا آخر.": "This email is already registered. Sign in with the correct password or use another email.",
   "تسجيل الدخول عبر Google أو البريد الإلكتروني غير مفعّل في Firebase. فعّل المزوّد من Sign-in method ثم أعد المحاولة.": "Google or email sign-in is not enabled in Firebase. Enable the provider under Sign-in method, then try again.",
   "اكتب كلمة المرور.": "Enter your password.",
+  "تفاصيل المحادثة": "Conversation details",
+  "تصغير القائمة الجانبية": "Minimize the sidebar",
+  "توسيع القائمة الجانبية": "Expand the sidebar",
   "هذا النطاق غير مصرّح به في Firebase. أضف نطاق التطبيق في Authorized domains داخل Firebase console ثم أعد المحاولة.": "This domain is not authorized in Firebase. Add your app domain under Authorized domains in the Firebase console, then try again.",
   "تسجيل الدخول عبر Google غير مفعّل في Firebase. فعّل مزوّد Google من Sign-in method ثم أعد المحاولة.": "Google sign-in is not enabled in Firebase. Enable the Google provider under Sign-in method, then try again.",
   "تعذر التحقق من جلسة Firebase. أعد تسجيل الدخول.": "Could not verify the Firebase session. Sign in again.",
@@ -980,6 +983,24 @@
   "إعادة ربط Instagram": "Reconnect Instagram",
   "تم الربط برمز صفحة فيسبوك. اضغط إعادة ربط Facebook لتسجيل الربط بحسابك وتفعيل حذف البيانات التلقائي.": "Connected with a Facebook Page token. Click Reconnect Facebook to link this connection to your account for automatic data deletion.",
   "تم الربط برمز Instagram. اضغط إعادة ربط Instagram لتسجيل الربط بحسابك وتفعيل حذف البيانات التلقائي.": "Connected with an Instagram token. Click Reconnect Instagram to link this connection to your account for automatic data deletion.",
-  "Meta — WhatsApp / Messenger / Instagram (عنوان واحد مشترك)": "Meta — WhatsApp / Messenger / Instagram (one shared URL)"
+  "Meta — WhatsApp / Messenger / Instagram (عنوان واحد مشترك)": "Meta — WhatsApp / Messenger / Instagram (one shared URL)",
+
+  // Lead & chat assignment workflow
+  "الإسناد": "Assignment",
+  "إسناد مسؤول": "Assign agent",
+  "إعادة الإسناد": "Reassign",
+  "إلغاء الإسناد": "Unassign",
+  "تأكيد الإسناد": "Confirm assignment",
+  "تأكيد إلغاء الإسناد": "Confirm unassignment",
+  "تأكيد الإلغاء": "Confirm",
+  "بانتظار الإسناد": "Waiting for assignment",
+  "مسند": "Assigned",
+  "غير مسند": "Unassigned",
+  "الإسناد: الكل": "Assignment: all",
+  "تاريخ الإسناد": "Assignment history",
+  "لا يوجد مسؤولو مبيعات نشطون.": "There are no active sales agents.",
+  "لم يُسند بعد — في قائمة المدير حتى يتم الإسناد.": "Not assigned yet — it stays in the admin queue until an admin assigns it.",
+  "المحادثة غير معيّنة بالفعل.": "This conversation is already unassigned.",
+  "أُلغي تعيين المحادثة وعادت إلى قائمة الإدارة المركزية.": "Conversation unassigned and returned to the admin queue."
 };
 
