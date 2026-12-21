@@ -264,7 +264,7 @@ export async function assignConversationAction(conversationId: string, assigneeI
         conversation.assigneeId = assignee.id;
       }
       const lead = store.leads.find((item) => item.conversationId === conversationId);
-      if (lead) { lead.assigneeId = assigneeId ? conversation.assigneeId : undefined; lead.updatedAt = now(); }
+      if (lead) { lead.assigneeId = assigneeId ? conversation.assigneeId : undefined; lead.assignedAt = assigneeId ? now() : undefined; lead.updatedAt = now(); }
       if (assigneeId) {
         const assignee = requireRecord(store.users.find((item) => item.id === assigneeId), "مسؤول المبيعات");
         store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, userId: assignee.id, title: "أُسندت إليك محادثة جديدة", detail: "محادثة وعميل محتمل بانتظارك.", kind: "review", href: `/inbox?conversation=${conversationId}`, read: false, createdAt: now() });
