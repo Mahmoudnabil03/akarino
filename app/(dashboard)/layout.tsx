@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const state = await getAppState(user);
-  return <AppShell user={user} state={state}><RealtimeRefresh />{children}</AppShell>;
+  return <AppShell user={user} state={state}><RealtimeRefresh initialRevision={state.revision} />{children}</AppShell>;
 }

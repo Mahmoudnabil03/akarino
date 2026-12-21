@@ -84,11 +84,16 @@ function diffRecordRows(before: RecordRow[], after: RecordRow[]): { changed: Rec
   return { changed, deleted };
 }
 
-export async function readD1Store(db: D1Database): Promise<StoreData> {
+export async function readD1Store(db: D1Database, collections?: readonly string[]): Promise<StoreData> {
   const row = await db.prepare("SELECT payload, revision FROM app_store WHERE store_key = ?").bind(STORE_KEY).first<D1Row>();
   let recordRows: RecordRow[] = [];
   try {
-    const result = await db.prepare("SELECT collection, id, data, updated_at FROM records WHERE org_id = ?").bind(STORE_KEY).all<RecordRow>();
+    const collectionFilter = collections?.length
+      ? ` AND collection IN (${collections.map(() => "?").join(", ")})`
+      : "";
+    let query = db.prepare(`SELECT collection, id, data, updated_at FROM records WHERE org_id = ?${collectionFilter}`).bind(STORE_KEY);
+    if (collections?.length) query = db.prepare(`SELECT collection, id, data, updated_at FROM records WHERE org_id = ?${collectionFilter}`).bind(STORE_KEY, ...collections);
+    const result = await query.all<RecordRow>();
     recordRows = result.results ?? [];
   } catch {
     recordRows = [];

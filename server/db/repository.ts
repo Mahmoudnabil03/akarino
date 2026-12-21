@@ -20,9 +20,22 @@ export async function transact<T>(mutation: (store: StoreData) => T | Promise<T>
   return (await localStore()).transactLocal(mutation);
 }
 
-export async function getAppState(user: User): Promise<AppState> {
+export async function getAppState(user: User, collections?: readonly string[]): Promise<AppState> {
+  const db = await getD1();
+  if (db && collections?.length) {
+    return scopeState(publicState(await readD1Store(db, collections)), user);
+  }
   const store = await readStore();
   return scopeState(publicState(store), user);
+}
+
+export async function getStoreRevision(): Promise<number> {
+  const db = await getD1();
+  if (db) {
+    const row = await db.prepare("SELECT revision FROM app_store WHERE store_key = ?").bind("org-akarino").first<{ revision: number }>();
+    if (row) return Number(row.revision);
+  }
+  return (await readStore()).revision;
 }
 
 export async function resetDemoStore(): Promise<AppState> {
