@@ -146,8 +146,8 @@ export async function createInventoryTemplate(): Promise<Buffer> {
   const headers = ["listing_id", "type", "title", "description", "status", "price", "payment_frequency", "deposit", "minimum_lease_months", "down_payment", "installments_available", "installment_months", "city", "neighborhood", "bedrooms", "bathrooms", "area_sqm", "floor", "furnished", "parking", "amenities", "image_urls"];
   sheet.addRow(headers);
   sheet.addRow(["NC-001", "rent", "شقة مفروشة في التجمع", "وصف مختصر للوحدة", "available", 30000, "monthly", 60000, 12, "", "", "", "القاهرة", "التجمع الخامس", 3, 2, 160, 2, "نعم", "نعم", "تكييفات|أمن ٢٤ ساعة", "https://example.com/image.jpg"]);
-  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF173F3B" } };
+  sheet.getRow(1).font = { bold: true, color: { argb: "FFFDFAF6" } };
+  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF5E1216" } };
   sheet.columns.forEach((column) => { column.width = 20; });
   sheet.getColumn(3).width = 34; sheet.getColumn(4).width = 40; sheet.getColumn(21).width = 34; sheet.getColumn(22).width = 42;
   const instructions = workbook.addWorksheet("تعليمات", { views: [{ rightToLeft: true }] });
@@ -156,7 +156,7 @@ export async function createInventoryTemplate(): Promise<Buffer> {
     ["type: rent للإيجار أو sale للبيع."], ["status: draft, available, reserved, rented, sold, inactive."], ["استخدم نعم أو لا لخانات furnished وparking وinstallments_available."],
     ["افصل المميزات بعلامة | وروابط الصور بعلامة | أيضًا."], ["الحقول الفارغة الاختيارية لا تمسح القيم الحالية عند التحديث."], ["راجع معاينة الاستيراد والأخطاء قبل اعتماد أي تغيير."],
   ]);
-  instructions.getColumn(1).width = 110; instructions.getRow(1).font = { bold: true, size: 16, color: { argb: "FF173F3B" } };
+  instructions.getColumn(1).width = 110; instructions.getRow(1).font = { bold: true, size: 16, color: { argb: "FF5E1216" } };
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 

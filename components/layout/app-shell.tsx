@@ -18,6 +18,8 @@ import { logoutAction } from "@/server/actions/auth";
 import { firebaseConfigured, getFirebaseAuth } from "@/lib/firebase";
 import { LanguageSwitch } from "@/components/i18n/language-switch";
 import { LocalizedTree } from "@/components/i18n/localized-tree";
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 const mainNav = [
   { href: "/today", label: "اليوم", icon: LayoutDashboard },
@@ -86,13 +88,13 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
   return <LocalizedTree><div className="app-shell">
     {mobileOpen && <button className="fixed inset-0 z-30 bg-black/30 mobile-only" onClick={() => setMobileOpen(false)} aria-label="إغلاق القائمة" />}
     <aside className={cn("sidebar", mobileOpen && "mobile-open")} aria-label="التنقل الرئيسي">
-      <Link href="/today" className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span><span className="brand-name">عقارينو</span><span className="brand-sub">مكتب المبيعات العقارية</span></span></Link>
+      <Link href="/today" className="brand"><BrandLogo /><span className="brand-sub">مكتب المبيعات العقارية</span></Link>
       <div className="nav-scroll">
         <nav className="nav-section">{mainNav.map(navItem)}</nav>
         <div className="nav-section"><div className="nav-section-label">الجودة والتحكم</div>{intelligenceNav.map(navItem)}</div>
         <div className="nav-section"><div className="nav-section-label">المنظمة</div>{navItem({ href: "/settings", label: "الإعدادات", icon: Settings })}</div>
       </div>
-      <div className="sidebar-footer"><div className="supervised-card"><div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={17} className="text-[#f1d49e]" />الوضع تحت الإشراف</div><p>كل رد ذكي يحتاج اعتمادًا بشريًا. الإرسال التلقائي متوقف.</p></div><div className="mt-3 flex items-center justify-between text-[11px] text-[#88aaa1]"><span>بيئة تجريبية آمنة</span><span>{formatNumber(todayAppointments)} معاينات اليوم</span></div></div>
+      <div className="sidebar-footer"><div className="supervised-card"><div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={17} className="text-gold" />الوضع تحت الإشراف</div><p>كل رد ذكي يحتاج اعتمادًا بشريًا. الإرسال التلقائي متوقف.</p></div><div className="mt-3 flex items-center justify-between text-[11px] text-sidebar-label"><span>بيئة تجريبية آمنة</span><span>{formatNumber(todayAppointments)} معاينات اليوم</span></div></div>
     </aside>
     <div className="app-frame">
       <header className="topbar">
@@ -100,35 +102,36 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
         <button className="global-search" onClick={() => setSearchOpen(true)}><Search size={17} /><span>ابحث عن عميل أو وحدة…</span><kbd>Ctrl K</kbd></button>
         <div className="topbar-spacer" />
         <LanguageSwitch />
+        <ThemeToggle />
         <Link href="/settings?tab=automation" className="top-supervised"><ShieldCheck size={16} />الإرسال التلقائي متوقف</Link>
-        {integrationWarnings > 0 && <Link href="/settings?tab=integrations" className="icon-btn text-[#9a681f]" aria-label="تحذيرات التكامل" title={`${integrationWarnings} تحذيرات تكامل`}><PlugZap size={19} /><span className="notification-dot" /></Link>}
+        {integrationWarnings > 0 && <Link href="/settings?tab=integrations" className="icon-btn text-amber" aria-label="تحذيرات التكامل" title={`${integrationWarnings} تحذيرات تكامل`}><PlugZap size={19} /><span className="notification-dot" /></Link>}
         <DropdownMenu.Root open={notificationsOpen} onOpenChange={setNotificationsOpen}>
           <DropdownMenu.Trigger asChild><button className="icon-btn" aria-label="التنبيهات"><Bell size={19} />{unreadNotifications > 0 && <span className="notification-dot" />}</button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content w-[360px] max-w-[calc(100vw-24px)] p-0" align="end" sideOffset={8}>
             <div className="flex items-center justify-between border-b border-line px-4 py-3"><h3>التنبيهات</h3><Badge tone={unreadNotifications ? "amber" : "neutral"}>{formatNumber(unreadNotifications)} غير مقروءة</Badge></div>
             <div className="max-h-[390px] overflow-y-auto">{state.notifications.slice(0, 8).map((notification) => <DropdownMenu.Item key={notification.id} className="dropdown-item items-start rounded-none border-b border-line px-4 py-3" onSelect={() => { setNotificationsOpen(false); router.push(notification.href); }}>
-              <span className={cn("mt-1", notification.kind === "warning" ? "text-[#a13e3e]" : notification.kind === "review" ? "text-[#b77b27]" : "text-[#247568]")}>{notification.kind === "warning" ? <CircleAlert size={17} /> : notification.kind === "review" ? <ClipboardCheck size={17} /> : <CalendarDays size={17} />}</span>
-              <span className="min-w-0 flex-1"><span className={cn("block text-[13px]", !notification.read && "font-semibold")}>{notification.title}</span><span className="mt-0.5 block text-xs text-[#63716d]">{notification.detail}</span><span className="mt-1 block text-[11px] text-[#89948f]">{relativeTime(notification.createdAt)}</span></span>{!notification.read && <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[#b77b27]" />}
-            </DropdownMenu.Item>)}{!state.notifications.length && <p className="p-6 text-center text-sm text-[#63716d]">لا توجد تنبيهات.</p>}</div>
+              <span className={cn("mt-1", notification.kind === "warning" ? "text-danger" : notification.kind === "review" ? "text-amber" : "text-accent")}>{notification.kind === "warning" ? <CircleAlert size={17} /> : notification.kind === "review" ? <ClipboardCheck size={17} /> : <CalendarDays size={17} />}</span>
+              <span className="min-w-0 flex-1"><span className={cn("block text-[13px]", !notification.read && "font-semibold")}>{notification.title}</span><span className="mt-0.5 block text-xs text-muted">{notification.detail}</span><span className="mt-1 block text-[11px] text-faint">{relativeTime(notification.createdAt)}</span></span>{!notification.read && <span className="mt-2 h-1.5 w-1.5 rounded-full bg-amber" />}
+            </DropdownMenu.Item>)}{!state.notifications.length && <p className="p-6 text-center text-sm text-muted">لا توجد تنبيهات.</p>}</div>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
-        <DropdownMenu.Root><DropdownMenu.Trigger asChild><button className="user-trigger"><span className="avatar">{user.initials}</span><span className="user-meta"><span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span><span className="block truncate text-[11px] leading-tight text-[#63716d]">{user.title}</span></span><ChevronDown size={14} className="shrink-0 text-[#63716d]" /></button></DropdownMenu.Trigger>
+        <DropdownMenu.Root><DropdownMenu.Trigger asChild><button className="user-trigger"><span className="avatar">{user.initials}</span><span className="user-meta"><span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span><span className="block truncate text-[11px] leading-tight text-muted">{user.title}</span></span><ChevronDown size={14} className="shrink-0 text-muted" /></button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content" align="end" sideOffset={8}>
-            <div className="px-3 py-2"><p className="text-sm font-semibold">{user.name}</p><p className="text-xs text-[#63716d]" dir="ltr">{user.email}</p></div><DropdownMenu.Separator className="dropdown-separator" />
+            <div className="px-3 py-2"><p className="text-sm font-semibold">{user.name}</p><p className="text-xs text-muted" dir="ltr">{user.email}</p></div><DropdownMenu.Separator className="dropdown-separator" />
             <DropdownMenu.Item asChild><Link href="/settings?tab=organization" className="dropdown-item"><Settings size={16} />إعدادات المنظمة</Link></DropdownMenu.Item>
             <DropdownMenu.Item asChild><Link href="/settings?tab=privacy" className="dropdown-item"><ShieldCheck size={16} />البيانات والخصوصية</Link></DropdownMenu.Item>
-            <DropdownMenu.Separator className="dropdown-separator" /><DropdownMenu.Item className="dropdown-item text-[#a13e3e]" onSelect={() => void handleLogout()}><LogOut size={16} />تسجيل الخروج</DropdownMenu.Item>
+            <DropdownMenu.Separator className="dropdown-separator" /><DropdownMenu.Item className="dropdown-item text-danger" onSelect={() => void handleLogout()}><LogOut size={16} />تسجيل الخروج</DropdownMenu.Item>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
       </header>
       <main className="app-main">{children}</main>
     </div>
     <Modal open={searchOpen} onOpenChange={setSearchOpen} title="بحث في مساحة العمل" description="ابحث باسم العميل أو اسم المستخدم أو كود الوحدة أو المنطقة.">
-      <div className="relative"><Search size={18} className="absolute top-3 right-3 text-[#63716d]" /><input autoFocus className="field pr-10" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="مثال: مي خالد أو NC-104" /></div>
-      {!query && <div className="py-8 text-center text-sm text-[#63716d]">اكتب كلمة للبحث في المحادثات والوحدات.</div>}
+      <div className="relative"><Search size={18} className="absolute top-3 right-3 text-muted" /><input autoFocus className="field pr-10" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="مثال: مي خالد أو NC-104" /></div>
+      {!query && <div className="py-8 text-center text-sm text-muted">اكتب كلمة للبحث في المحادثات والوحدات.</div>}
       {query && <div className="mt-4">
-        <p className="mb-2 text-xs font-semibold text-[#63716d]">المحادثات</p>{results.conversations.map((conversation) => { const contact = state.contacts.find((item) => item.id === conversation.contactId); return <Link key={conversation.id} href={`/inbox?conversation=${conversation.id}`} onClick={() => setSearchOpen(false)} className="flex items-center gap-3 border-b border-line py-3 hover:bg-[#f5f8f6]"><ChannelIcon provider={conversation.provider} /><span className="flex-1"><span className="block text-sm font-semibold">{contact?.name}</span><span className="block text-xs text-[#63716d]" dir="ltr">@{contact?.username}</span></span><Badge>{conversation.type === "comment" ? "تعليق" : "خاص"}</Badge></Link>; })}{!results.conversations.length && <p className="py-2 text-xs text-[#89948f]">لا توجد محادثات مطابقة.</p>}
-        <p className="mb-2 mt-5 text-xs font-semibold text-[#63716d]">الوحدات</p>{results.listings.map((listing) => <Link key={listing.id} href={`/inventory?listing=${listing.id}`} onClick={() => setSearchOpen(false)} className="flex items-center gap-3 border-b border-line py-3 hover:bg-[#f5f8f6]"><Building2 size={17} /><span className="flex-1"><span className="block text-sm font-semibold">{listing.title}</span><span className="block text-xs text-[#63716d]">{listing.externalId} — {listing.neighborhood}</span></span></Link>)}{!results.listings.length && <p className="py-2 text-xs text-[#89948f]">لا توجد وحدات مطابقة.</p>}
+        <p className="mb-2 text-xs font-semibold text-muted">المحادثات</p>{results.conversations.map((conversation) => { const contact = state.contacts.find((item) => item.id === conversation.contactId); return <Link key={conversation.id} href={`/inbox?conversation=${conversation.id}`} onClick={() => setSearchOpen(false)} className="flex items-center gap-3 border-b border-line py-3 hover:bg-surface-2"><ChannelIcon provider={conversation.provider} /><span className="flex-1"><span className="block text-sm font-semibold">{contact?.name}</span><span className="block text-xs text-muted" dir="ltr">@{contact?.username}</span></span><Badge>{conversation.type === "comment" ? "تعليق" : "خاص"}</Badge></Link>; })}{!results.conversations.length && <p className="py-2 text-xs text-faint">لا توجد محادثات مطابقة.</p>}
+        <p className="mb-2 mt-5 text-xs font-semibold text-muted">الوحدات</p>{results.listings.map((listing) => <Link key={listing.id} href={`/inventory?listing=${listing.id}`} onClick={() => setSearchOpen(false)} className="flex items-center gap-3 border-b border-line py-3 hover:bg-surface-2"><Building2 size={17} /><span className="flex-1"><span className="block text-sm font-semibold">{listing.title}</span><span className="block text-xs text-muted">{listing.externalId} — {listing.neighborhood}</span></span></Link>)}{!results.listings.length && <p className="py-2 text-xs text-faint">لا توجد وحدات مطابقة.</p>}
       </div>}
     </Modal>
   </div></LocalizedTree>;

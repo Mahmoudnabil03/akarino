@@ -109,16 +109,16 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
   }
 
   if (!firebaseEnabled) {
-    return <LocalizedTree><div className="mt-9 rounded-md border border-[#dce3df] bg-[#f5f7f5] p-4 text-sm leading-7 text-[#63716d]">التسجيل الذاتي غير مفعّل في هذه البيئة. تواصل مع مدير النظام لإضافتك إلى الفريق.</div></LocalizedTree>;
+    return <LocalizedTree><div className="mt-9 rounded-md border border-line bg-canvas p-4 text-sm leading-7 text-muted">التسجيل الذاتي غير مفعّل في هذه البيئة. تواصل مع مدير النظام لإضافتك إلى الفريق.</div></LocalizedTree>;
   }
 
   if (notice) {
     return <LocalizedTree><div className="mt-9 space-y-4">
-      <div className="flex items-start gap-3 rounded-md border border-[#c7ded6] bg-[#eef5f1] p-4 text-sm leading-7 text-[#246054]" role="status">
+      <div className="flex items-start gap-3 rounded-md border border-pale-line bg-pale p-4 text-sm leading-7 text-accent" role="status">
         <CheckCircle2 size={20} className="mt-1 shrink-0" />
         <div><p className="font-semibold">تم إرسال طلب الانضمام</p><p className="mt-1">{notice}</p></div>
       </div>
-      <div className="flex items-start gap-3 rounded-md border border-[#e7d3a8] bg-[#fbf4e4] p-4 text-xs leading-6 text-[#7a5a1c]">
+      <div className="flex items-start gap-3 rounded-md border border-amber-line bg-amber-pale p-4 text-xs leading-6 text-amber-ink">
         <Clock3 size={18} className="mt-0.5 shrink-0" />
         <p>بعد موافقة مدير النظام، سجّل الدخول من صفحة الدخول بالبريد نفسه.</p>
       </div>
@@ -127,17 +127,17 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
   }
 
   return <LocalizedTree><div className="mt-9 space-y-5">
-    <p className="text-sm leading-7 text-[#63716d]">أنشئ حسابك عبر Google أو بالبريد الإلكتروني وكلمة المرور. سيصل طلبك إلى مدير النظام الذي يوافق عليه ثم تدخل مساحة العمل مباشرة.</p>
-    {error && <p className="rounded-md border border-[#efcece] bg-[#fbeaea] p-3 text-sm text-[#a13e3e]" role="alert">{error}</p>}
+    <p className="text-sm leading-7 text-muted">أنشئ حسابك عبر Google أو بالبريد الإلكتروني وكلمة المرور. سيصل طلبك إلى مدير النظام الذي يوافق عليه ثم تدخل مساحة العمل مباشرة.</p>
+    {error && <p className="rounded-md border border-danger-line bg-danger-pale p-3 text-sm text-danger" role="alert">{error}</p>}
     <Button type="button" size="lg" className="w-full" loading={loading} onClick={signUpWithGoogle}><GoogleIcon />إنشاء حساب باستخدام Google</Button>
-    <div className="flex items-center gap-3 py-1 text-xs text-[#63716d]"><span className="h-px flex-1 bg-[#dce3df]" />أو<span className="h-px flex-1 bg-[#dce3df]" /></div>
+    <div className="flex items-center gap-3 py-1 text-xs text-muted"><span className="h-px flex-1 bg-line" />أو<span className="h-px flex-1 bg-line" /></div>
     <form onSubmit={signUpWithEmail} className="space-y-4" noValidate>
-      <div><label className="field-label" htmlFor="signup-name">الاسم الكامل</label><div className="relative"><UserRound size={17} className="absolute top-3.5 right-3 text-[#63716d]" /><input id="signup-name" type="text" autoComplete="name" className="field pr-10" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} /></div></div>
-      <div><label className="field-label" htmlFor="signup-email">البريد الإلكتروني</label><div className="relative"><Mail size={17} className="absolute top-3.5 right-3 text-[#63716d]" /><input id="signup-email" type="email" autoComplete="email" className="field pr-10 text-left" dir="ltr" value={email} onChange={(event) => setEmail(event.target.value)} required /></div></div>
-      <div><label className="field-label" htmlFor="signup-password">كلمة المرور</label><div className="relative"><LockKeyhole size={17} className="absolute top-3.5 right-3 text-[#63716d]" /><input id="signup-password" type={show ? "text" : "password"} autoComplete="new-password" className="field px-10 text-left" dir="ltr" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={6} /><button type="button" onClick={() => setShow(!show)} className="absolute top-2.5 left-2 rounded p-1 text-[#63716d] hover:bg-[#e1ece8]" aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></div><span className="field-hint">٦ أحرف على الأقل</span></div>
-      <div><label className="field-label" htmlFor="signup-confirm">تأكيد كلمة المرور</label><div className="relative"><LockKeyhole size={17} className="absolute top-3.5 right-3 text-[#63716d]" /><input id="signup-confirm" type={show ? "text" : "password"} autoComplete="new-password" className="field pr-10 text-left" dir="ltr" value={confirm} onChange={(event) => setConfirm(event.target.value)} required minLength={6} /></div></div>
+      <div><label className="field-label" htmlFor="signup-name">الاسم الكامل</label><div className="relative"><UserRound size={17} className="absolute top-3.5 right-3 text-muted" /><input id="signup-name" type="text" autoComplete="name" className="field pr-10" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} /></div></div>
+      <div><label className="field-label" htmlFor="signup-email">البريد الإلكتروني</label><div className="relative"><Mail size={17} className="absolute top-3.5 right-3 text-muted" /><input id="signup-email" type="email" autoComplete="email" className="field pr-10 text-left" dir="ltr" value={email} onChange={(event) => setEmail(event.target.value)} required /></div></div>
+      <div><label className="field-label" htmlFor="signup-password">كلمة المرور</label><div className="relative"><LockKeyhole size={17} className="absolute top-3.5 right-3 text-muted" /><input id="signup-password" type={show ? "text" : "password"} autoComplete="new-password" className="field px-10 text-left" dir="ltr" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={6} /><button type="button" onClick={() => setShow(!show)} className="absolute top-2.5 left-2 rounded p-1 text-muted hover:bg-pale" aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></div><span className="field-hint">٦ أحرف على الأقل</span></div>
+      <div><label className="field-label" htmlFor="signup-confirm">تأكيد كلمة المرور</label><div className="relative"><LockKeyhole size={17} className="absolute top-3.5 right-3 text-muted" /><input id="signup-confirm" type={show ? "text" : "password"} autoComplete="new-password" className="field pr-10 text-left" dir="ltr" value={confirm} onChange={(event) => setConfirm(event.target.value)} required minLength={6} /></div></div>
       <Button type="submit" size="lg" className="w-full" loading={emailLoading}>إنشاء حساب بالبريد الإلكتروني</Button>
     </form>
-    <p className="text-center text-xs leading-6 text-[#63716d]">هل لديك حساب مفعّل بالفعل؟ <Link href="/login" className="font-semibold text-[#247568] underline">تسجيل الدخول</Link></p>
+    <p className="text-center text-xs leading-6 text-muted">هل لديك حساب مفعّل بالفعل؟ <Link href="/login" className="font-semibold text-accent underline">تسجيل الدخول</Link></p>
   </div></LocalizedTree>;
 }

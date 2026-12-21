@@ -16,12 +16,15 @@ export const metadata: Metadata = {
   applicationName: "Akarino",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#173F3B" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#190a0b" };
+
+const themeScript = `(function(){try{var t=localStorage.getItem("akarino-theme");document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark")}catch(e){}})()`;
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const language = await getLanguage();
   return runWithLanguage(language, () => (
-    <html lang={language} dir={language === "ar" ? "rtl" : "ltr"} className={`${alexandria.variable} ${ibmPlex.variable}`}>
+    <html lang={language} dir={language === "ar" ? "rtl" : "ltr"} data-theme="dark" suppressHydrationWarning className={`${alexandria.variable} ${ibmPlex.variable}`}>
+      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body><FirebaseSessionSync /><I18nProvider initialLanguage={language}><ToastProvider>{children}</ToastProvider></I18nProvider></body>
     </html>
   ));
