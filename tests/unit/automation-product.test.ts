@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { cairoLocalToIso, cairoTomorrow, appointmentDecision } from "@/lib/cairo-appointments";
 import { decideStageProposal } from "@/lib/lead-stage-decisions";
-import { normalizeKnowledgeText, searchKnowledge } from "@/lib/knowledge-search";
+import { normalizeKnowledgeText, relevantKnowledge, searchKnowledge } from "@/lib/knowledge-search";
 import type { KnowledgeEntry } from "@/server/db/types";
 import { runStructuredModel } from "@/server/ai/workers-model";
 
@@ -39,6 +39,14 @@ describe("knowledge search", () => {
     expect(normalizeKnowledgeText("أكتوبر ١٢٠")).toBe("اكتوبر 120");
     expect(searchKnowledge(entries, "اكتوبر 120")).toHaveLength(1);
     expect(searchKnowledge(entries, "october")).toHaveLength(1);
+  });
+  it("retrieves only relevant approved, unexpired entries", () => {
+    const entries = [
+      { id: "a", title: "October", content: "October launch", status: "approved", updatedAt: "2026-01-01" },
+      { id: "b", title: "October", content: "Expired", status: "approved", expiresAt: "2025-01-01", updatedAt: "2025-01-01" },
+      { id: "c", title: "October", content: "Draft", status: "proposed", updatedAt: "2026-01-01" },
+    ] as KnowledgeEntry[];
+    expect(relevantKnowledge(entries, "October", "2026-07-01").map(entry => entry.id)).toEqual(["a"]);
   });
 });
 

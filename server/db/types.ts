@@ -200,6 +200,7 @@ export interface ReplyDraft {
   text: string;
   finalText?: string;
   listingIds: string[];
+  knowledgeIds?: string[];
   leadUpdates: LeadUpdates;
   proposedAction: "NONE" | "PROPOSE_APPOINTMENT" | "HUMAN_HANDOFF";
   confidence: number;
@@ -210,6 +211,14 @@ export interface ReplyDraft {
   reviewerId?: string;
   reviewedAt?: string;
   failureReason?: string;
+  automation?: {
+    stage?: Lead["qualification"];
+    stageDecision: "none" | "suggest" | "applied";
+    evidence: string;
+    confidence: number;
+    knowledgeIds: string[];
+    appointment: { status: "none" | "draft" | "booked" | "unassigned" | "conflict"; kind?: "office" | "viewing"; start?: string; visitId?: string; appointmentId?: string };
+  };
   createdAt: string;
 }
 
@@ -277,6 +286,13 @@ export interface KnowledgeEntry {
   content: string;
   status: KnowledgeStatus;
   sourceDraftId?: string;
+  expiresAt?: string;
+  approvedAt?: string;
+  previousVersionId?: string;
+  launch?: {
+    developer: string; compound: string; name: string; location?: string; unitType?: string;
+    startingPrice?: number; deliveryYear?: number; sourceName?: string; sourceSnippet?: string;
+  };
   createdBy: string;
   reviewedBy?: string;
   createdAt: string;

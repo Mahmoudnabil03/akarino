@@ -33,6 +33,29 @@ export function cairoTomorrow(messageTimestamp: string): string | null {
   return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
+/** Resolve only unambiguous date and time expressions for automatic booking. */
+export function explicitCairoTime(quote: string, messageTimestamp: string): string | null {
+  const timestamp = Date.parse(messageTimestamp);
+  if (!Number.isFinite(timestamp)) return null;
+  const text = quote.replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x660)).toLowerCase();
+  const [year, month, day] = localParts(timestamp);
+  const today = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const date = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0]
+    || (/بكرة|بكره|\btomorrow\b|\bbokra\b/.test(text) ? cairoTomorrow(messageTimestamp) : null)
+    || (/النهارده|اليوم|\btoday\b/.test(text) ? today : null);
+  const match = text.match(/(?:الساعة|الساعه|ساعة|ساعه|\bat\b|\bsa3a\b)\s*(\d{1,2})(?::(\d{2}))?/);
+  if (!date || !match) return null;
+  let hour = Number(match[1]); const minute = Number(match[2] || 0);
+  const morning = /صباح|الصبح|\bam\b|\ba\.m\./.test(text);
+  const afternoon = /مساء|العصر|بعد الضهر|بالليل|المسا|\bpm\b|\bp\.m\./.test(text);
+  if (morning && afternoon) return null;
+  if (hour <= 12) {
+    if (!morning && !afternoon || hour < 1) return null;
+    hour = hour % 12 + (afternoon ? 12 : 0);
+  }
+  return cairoLocalToIso(date, `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
+}
+
 export function appointmentDecision(input: { requested: boolean; confirmed: boolean; date?: string; time?: string; assignedAgent?: string }):
   { kind: "none" | "notify_admin" | "draft" } | { kind: "book"; start: string } {
   if (!input.requested) return { kind: "none" };

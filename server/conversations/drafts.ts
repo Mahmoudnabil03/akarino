@@ -2,6 +2,8 @@ import "server-only";
 import { generateEgyptianReply } from "@/server/ai/agent/egyptian-agent";
 import { audit, id, now, readStore, requireRecord, transact } from "@/server/db/repository";
 import type { ReplyDraft } from "@/server/db/types";
+import { processMessageAutomation } from "./automation";
+import { relevantKnowledge } from "@/lib/knowledge-search";
 
 export async function createDraft(conversationId: string, sourceMessageId: string, actorId: string): Promise<string> {
   const snapshot = await readStore();
@@ -9,15 +11,18 @@ export async function createDraft(conversationId: string, sourceMessageId: strin
   const source = requireRecord(snapshot.messages.find((item) => item.id === sourceMessageId), "الرسالة");
   const lead = snapshot.leads.find((item) => item.conversationId === conversationId);
   const recentListingIds = snapshot.drafts.filter((item) => item.conversationId === conversationId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2).flatMap((item) => item.listingIds);
-  const output = await generateEgyptianReply({ text: source.text, type: conversation.type, listings: snapshot.listings, lead, organization: snapshot.organization, recentListingIds, knowledge: snapshot.knowledge.filter((item) => item.status === "approved").map((item) => item.content) });
-  return transact((store) => {
+  const knowledge = relevantKnowledge(snapshot.knowledge, source.text, now());
+  const output = await generateEgyptianReply({ text: source.text, type: conversation.type, listings: snapshot.listings, lead, organization: snapshot.organization, recentListingIds, knowledge: knowledge.map(item => item.content) });
+  const draftId = await transact((store) => {
     const current = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
     if (current.version !== conversation.version || current.aiMode !== "supervised") throw new Error("تغيرت المحادثة أثناء تجهيز المسودة. جهّز مسودة جديدة من أحدث رسالة.");
     store.drafts.filter((item) => item.conversationId === conversationId && item.status === "pending").forEach((item) => { item.status = "stale"; });
-    const draft: ReplyDraft = { id: id("draft"), organizationId: store.organization.id, conversationId, sourceMessageId, conversationVersion: current.version, language: output.language, intent: output.intent, text: output.reply_text, listingIds: output.listing_ids, leadUpdates: output.lead_updates, proposedAction: output.proposed_action, confidence: output.confidence, requiresHuman: true, reasonCodes: output.reason_codes, status: "pending", createdAt: now() };
+    const draft: ReplyDraft = { id: id("draft"), organizationId: store.organization.id, conversationId, sourceMessageId, conversationVersion: current.version, language: output.language, intent: output.intent, text: output.reply_text, listingIds: output.listing_ids, knowledgeIds: output.knowledge_refs?.map(index => knowledge[index - 1]?.id).filter(Boolean), leadUpdates: output.lead_updates, proposedAction: output.proposed_action, confidence: output.confidence, requiresHuman: true, reasonCodes: output.reason_codes, status: "pending", createdAt: now() };
     store.drafts.unshift(draft); current.status = "waiting_review";
     store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, userId: current.assigneeId || undefined, title: "مسودة جديدة بانتظار المراجعة", detail: `${current.type === "comment" ? "تعليق عام" : "رسالة خاصة"} — ثقة ${Math.round(output.confidence * 100)}٪`, kind: "review", href: `/review?draft=${draft.id}`, read: false, createdAt: now() });
     audit(store, { actorId, action: "ai.draft_created", entityType: "reply_draft", entityId: draft.id, metadata: { conversationId, intent: output.intent, confidence: output.confidence } });
     return draft.id;
   });
+  try { await processMessageAutomation(draftId); } catch { /* Keep the saved draft for human review. */ }
+  return draftId;
 }

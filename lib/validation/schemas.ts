@@ -30,6 +30,7 @@ export const agentOutputSchema = z.object({
   intent: z.enum(["PROPERTY_SEARCH", "PRICE_QUESTION", "PRICE_NEGOTIATION", "GENERAL_QUESTION", "INITIAL_QUALIFICATION", "APPOINTMENT", "HUMAN_REQUEST", "CONTRACT_OR_PAYMENT", "COMPLAINT", "NO_MATCH"]),
   reply_text: z.string().trim().min(1).max(4000),
   listing_ids: z.array(z.string()).max(3),
+  knowledge_refs: z.array(z.number().int().min(1)).max(6).optional(),
   lead_updates: z.object({
     intent: z.enum(["rent", "sale"]).optional(), budgetMin: z.number().nonnegative().optional(), budgetMax: z.number().nonnegative().optional(),
     preferredAreas: z.array(z.string()).max(10).optional(), bedrooms: z.number().int().min(0).max(50).optional(), timing: z.string().max(200).optional(),

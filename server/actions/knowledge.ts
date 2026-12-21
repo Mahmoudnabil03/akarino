@@ -11,7 +11,13 @@ import { audit, id, now, requireRecord, transact } from "@/server/db/repository"
 import type { KnowledgeStatus } from "@/server/db/types";
 import { actionError, actionOk, type ActionResult } from "./result";
 
-const knowledgeSchema = z.object({ kind: z.enum(["faq", "policy", "example", "lesson"]), title: z.string().trim().min(3).max(180), content: z.string().trim().min(10).max(10000) });
+const launchSchema = z.object({
+  developer: z.string().trim().min(1).max(120), compound: z.string().trim().min(1).max(120), name: z.string().trim().min(1).max(120),
+  location: z.string().trim().max(120).optional(), unitType: z.string().trim().max(100).optional(),
+  startingPrice: z.number().nonnegative().optional(), deliveryYear: z.number().int().min(2000).max(2100).optional(),
+  sourceName: z.string().trim().max(200).optional(), sourceSnippet: z.string().trim().max(1000).optional(),
+});
+const knowledgeSchema = z.object({ kind: z.enum(["faq", "policy", "example", "lesson"]), title: z.string().trim().min(3).max(180), content: z.string().trim().min(10).max(10000), expiresAt: z.string().datetime().optional(), launch: launchSchema.optional() });
 function refresh(): void { revalidatePath("/ai-studio"); }
 
 export async function saveKnowledgeAction(input: unknown, knowledgeId?: string): Promise<ActionResult> {
@@ -22,15 +28,28 @@ export async function saveKnowledgeAction(input: unknown, knowledgeId?: string):
       if (knowledgeId) {
         const entry = requireRecord(store.knowledge.find((item) => item.id === knowledgeId), "المعرفة");
         if (entry.status === "approved" && user.role !== "admin") throw new Error("تعديل معرفة معتمدة يحتاج مدير نظام.");
-        Object.assign(entry, values, { status: user.role === "admin" ? "approved" : "proposed", reviewedBy: user.role === "admin" ? user.id : undefined, updatedAt: now() });
+          if (entry.status === "approved" && (entry.launch || values.launch)) {
+            const timestamp = now();
+            store.knowledge.unshift({ ...entry, ...values, id: id("knowledge"), previousVersionId: entry.id, status: "proposed",
+              createdBy: user.id, reviewedBy: undefined, approvedAt: undefined, createdAt: timestamp, updatedAt: timestamp });
+            audit(store, { actorId: user.id, action: "knowledge.version_proposed", entityType: "knowledge", entityId: entry.id, metadata: {} });
+            return;
+          }
+          if (entry.launch || values.launch) {
+            Object.assign(entry, values, { status: "proposed", reviewedBy: undefined, approvedAt: undefined, updatedAt: now() });
+            audit(store, { actorId: user.id, action: "knowledge.updated", entityType: "knowledge", entityId: entry.id, metadata: { status: "proposed" } });
+            return;
+          }
+          Object.assign(entry, values, { status: user.role === "admin" ? "approved" : "proposed", reviewedBy: user.role === "admin" ? user.id : undefined, approvedAt: user.role === "admin" ? now() : undefined, updatedAt: now() });
         audit(store, { actorId: user.id, action: "knowledge.updated", entityType: "knowledge", entityId: entry.id, metadata: { status: entry.status } });
       } else {
-        const entry = { id: id("knowledge"), organizationId: store.organization.id, ...values, status: user.role === "admin" ? "approved" as const : "proposed" as const, createdBy: user.id, reviewedBy: user.role === "admin" ? user.id : undefined, createdAt: now(), updatedAt: now() };
+          const approved = user.role === "admin" && !values.launch;
+          const entry = { id: id("knowledge"), organizationId: store.organization.id, ...values, status: approved ? "approved" as const : "proposed" as const, createdBy: user.id, reviewedBy: approved ? user.id : undefined, approvedAt: approved ? now() : undefined, createdAt: now(), updatedAt: now() };
         store.knowledge.unshift(entry);
         audit(store, { actorId: user.id, action: "knowledge.created", entityType: "knowledge", entityId: entry.id, metadata: { status: entry.status } });
       }
     });
-    refresh(); return actionOk(user.role === "admin" ? "حُفظت المعرفة واعتُمدت." : "حُفظت المعرفة كمقترح بانتظار مدير النظام.");
+    refresh(); return actionOk(user.role === "admin" && !values.launch ? "حُفظت المعرفة واعتُمدت." : "حُفظت المعرفة كمقترح بانتظار المراجعة.");
   } catch (error) { return actionError(error); }
 }
 
@@ -40,7 +59,12 @@ export async function setKnowledgeStatusAction(knowledgeId: string, status: Know
     if (!["draft", "proposed", "approved", "rejected", "archived"].includes(status)) throw new Error("حالة المعرفة غير صالحة.");
     await transact((store) => {
       const entry = requireRecord(store.knowledge.find((item) => item.id === knowledgeId), "المعرفة");
-      entry.status = status; entry.reviewedBy = user.id; entry.updatedAt = now();
+        entry.status = status; entry.reviewedBy = user.id; entry.updatedAt = now();
+        if (status === "approved") entry.approvedAt = now();
+        if (status === "approved" && entry.previousVersionId) {
+          const previous = store.knowledge.find(item => item.id === entry.previousVersionId);
+          if (previous && previous.status === "approved") { previous.status = "archived"; previous.updatedAt = now(); }
+        }
       audit(store, { actorId: user.id, action: `knowledge.${status}`, entityType: "knowledge", entityId: knowledgeId, metadata: {} });
     });
     refresh(); return actionOk(status === "approved" ? "اعتُمد الدرس. أنشئ نسخة وكيل جديدة وشغّل التقييم قبل استخدامه." : "تم تحديث حالة المعرفة.");

@@ -27,12 +27,12 @@ import enLocale from "@fullcalendar/core/locales/en-gb";
 function toLocalInput(value: string): string { const date = new Date(value); const offset = date.getTimezoneOffset(); return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 16); }
 function defaultStart(): string { const date = new Date(); date.setDate(date.getDate() + 1); date.setHours(14, 0, 0, 0); return toLocalInput(date.toISOString()); }
 
-export function CalendarWorkspace({ state, userId, officeNow, initialOfficeVisitId, initialNewOffice, initialAppointmentId, initialNew, initialContactId, initialConversationId }: { state: AppState; userId: string; officeNow: string; initialOfficeVisitId?: string; initialNewOffice?: boolean; initialAppointmentId?: string; initialNew?: boolean; initialContactId?: string; initialConversationId?: string }) {
+export function CalendarWorkspace({ state, userId, officeNow, initialOfficeTime, initialOfficeVisitId, initialNewOffice, initialAppointmentId, initialNew, initialContactId, initialConversationId }: { state: AppState; userId: string; officeNow: string; initialOfficeTime?: string; initialOfficeVisitId?: string; initialNewOffice?: boolean; initialAppointmentId?: string; initialNew?: boolean; initialContactId?: string; initialConversationId?: string }) {
   const router = useRouter(); const { toast } = useToast(); const { language } = useI18n(); const calendarRef = useRef<FullCalendar>(null);
   const [agent, setAgent] = useState(userId); const [listing, setListing] = useState("all"); const [type, setType] = useState("all"); const [status, setStatus] = useState("all"); const [sync, setSync] = useState("all");
   const [officeId, setOfficeId] = useState(initialOfficeVisitId || "");
   const [officeOpen, setOfficeOpen] = useState(Boolean(initialOfficeVisitId || initialNewOffice));
-  const [officeTime, setOfficeTime] = useState(officeNow);
+  const [officeTime, setOfficeTime] = useState(initialOfficeTime || officeNow);
   const officeVisits = (state.officeVisits || []).filter(visit => (agent === "all" || visit.agentId === agent) && listing === "all" && type === "all" && sync === "all" && (status === "all" || visit.status === status));
   const officeSelected = state.officeVisits?.find(visit => visit.id === officeId);
   function openOffice(id = "") {

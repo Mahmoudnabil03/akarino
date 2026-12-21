@@ -2,17 +2,15 @@
 
 ## Model
 
-The Wrangler configuration now declares the `AI` binding and sets `AI_MODEL` to `@cf/google/gemma-4-26b-a4b-it`. Cloudflare lists the model at $0.10 per million input tokens and $0.30 per million output tokens. Google describes multilingual support for Gemma 4. Egyptian Arabic and Franco-Arabic quality have not been verified on the live binding. The model is a low-cost candidate, and the cheapest model meeting the dialect requirement has not been established.
-
-Workers AI JSON mode is not documented for this model in Cloudflare's supported-model list. The wrapper requests schema output first, retries with the schema in the prompt, validates locally, and returns no result on failure. Existing reply and label generation retain their local fallbacks.
+The `AI` binding uses `AI_MODEL`, currently `@cf/google/gemma-4-26b-a4b-it`. Cloudflare lists $0.10 per million input tokens and $0.30 per million output tokens. Egyptian Arabic and Franco-Arabic fluency and live JSON mode have not been verified. The wrapper validates output, retries once with a schema in the prompt, and returns no result on failure.
 
 ## Phase status
 
-1. The Leads page groups existing records by stage and shows last activity and the next confirmed appointment. The requested server-side role enforcement and isolation tests remain incomplete.
-2. Structured message analysis and stage decision helpers are available. Background processing, persisted proposals, action history and automatic stage changes are not connected.
-3. Cairo date conversion and appointment decisions are available. Calendar booking, conflict detection, rescheduling, cancellation and notifications are not connected.
-4. Launch excerpt extraction can associate values with matching source quotes. PDF upload, conversion, storage, review and publication are not connected.
-5. The existing AI Studio knowledge list now searches normalized Arabic and English text. Launch browsing, structured filters, expiry handling and cited answers remain incomplete.
+1. Leads are grouped by stage with last activity and the next appointment. Server-side role enforcement and isolation tests remain incomplete.
+2. Saved drafts trigger message analysis. Allowed stage changes require confidence of at least 0.85 and matching evidence. Won and Lost remain human decisions. Changes are recorded in the audit log. Review cards show proposals and knowledge references. Processing depends on the existing ingestion and supervised-draft workflow.
+3. Explicitly confirmed office visits and uniquely identified property viewings can be booked in the local calendar. Ambiguous times, conflicts and unassigned leads require review. Existing calendar controls support manual rescheduling and cancellation. Automatic Google synchronization and automatic changes to existing bookings remain incomplete.
+4. PDF conversion and source-linked extraction helpers are present. The project editor supports proposed versions, approval and archiving the previous approved version. PDF upload, original-file storage and the connection from conversion to the editor remain incomplete.
+5. AI Studio includes a project library grouped by developer and compound, with Arabic and English search, location, developer, unit, price and delivery-year filters. Expired offers can be shown and are excluded from AI retrieval. Drafts display referenced knowledge. A separate knowledge page for every role and links to stored source PDFs remain incomplete.
 
 ## Stage transitions
 
@@ -25,8 +23,8 @@ Workers AI JSON mode is not documented for this model in Cloudflare's supported-
 | Won | Manual review |
 | Lost | Manual review |
 
-Won and Lost always require human review. The data model has no reservation-paid stage. The decision helper requires matching evidence and at least 0.85 confidence for an automatic recommendation, and ignores messages older than a recorded manual change. It does not write changes.
+Won and Lost always require human review. There is no reservation-paid stage in the current data model.
 
-## Local checks
+## Checks
 
-Run `npm test`, `npm run typecheck` and `npm run lint` from the repository root. The unit tests use a simulated model. Live inference, PDF conversion and end-to-end booking have not been tested. No deployment was performed.
+Run `npm test`, `npm run typecheck` and `npm run lint`. Tests use simulated model responses. The Egyptian examples exercise deterministic rules using human-labelled proposals. Live inference, PDF conversion and end-to-end booking have not been verified on Cloudflare. No deployment was performed.
