@@ -145,6 +145,8 @@ export interface Lead {
   timing?: string;
   qualification: "new" | "qualifying" | "qualified" | "viewing" | "won" | "lost";
   assigneeId?: string;
+  followUpAt?: string;
+  assignedAt?: string;
   source: Provider;
   notes?: string;
   updatedAt: string;
@@ -362,6 +364,7 @@ export interface PrivateIntegrationState {
   meta: Record<string, { encryptedToken: string; expiresAt?: string; connectedByFbUserId?: string }>;
   google: Record<string, { encryptedRefreshToken: string; encryptedAccessToken?: string; expiryDate?: number }>;
   webhookEvents: WebhookEventRecord[];
+  unansweredAlerts?: string[];
 }
 
 export interface StoreData extends AppState {

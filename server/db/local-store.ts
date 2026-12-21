@@ -20,7 +20,7 @@ export async function readLocalStore(): Promise<StoreData> {
     const raw = await fs.readFile(/* turbopackIgnore: true */ dataFile, "utf8");
     const parsed = JSON.parse(raw) as StoreData;
     parsed.secrets ||= { meta: {}, google: {}, webhookEvents: [] };
-    parsed.secrets.meta ||= {}; parsed.secrets.google ||= {}; parsed.secrets.webhookEvents ||= [];
+    parsed.secrets.meta ||= {}; parsed.secrets.google ||= {}; parsed.secrets.webhookEvents ||= []; parsed.secrets.unansweredAlerts ||= [];
     return parsed;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

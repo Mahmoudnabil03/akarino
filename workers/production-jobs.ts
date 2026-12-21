@@ -41,6 +41,7 @@ const handler = {
   },
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     if (controller.cron === "*/10 * * * *") await callInternal("/api/jobs/youtube", env);
+    if (controller.cron === "*/30 * * * *") await callInternal("/api/internal/jobs/unanswered", env);
     if (controller.cron === "0 3 * * *") await callInternal("/api/internal/jobs/retention", env);
   },
 };

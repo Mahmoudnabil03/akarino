@@ -63,6 +63,7 @@ function normalize(store: StoreData): StoreData {
   store.secrets.meta ||= {};
   store.secrets.google ||= {};
   store.secrets.webhookEvents ||= [];
+  store.secrets.unansweredAlerts ||= [];
   return store;
 }
 
