@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "تدريب الوكيل" };
 
 export default async function AiStudioPage() {
-  const [state, user] = await Promise.all([getAppState(), requireUser()]);
+  const user = await requireUser();
+  const state = await getAppState(user);
   return <ServerLocalized><AiStudioWorkspace state={state} user={user} /></ServerLocalized>;
 }

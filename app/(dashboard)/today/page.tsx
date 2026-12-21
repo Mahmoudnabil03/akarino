@@ -8,12 +8,14 @@ import { formatMoney, formatNumber, formatTime, intentLabels, providerLabels, re
 import { ServerLocalized } from "@/components/i18n/server-localized";
 import { runWithLanguage } from "@/lib/i18n/server-language";
 import { getLanguage } from "@/lib/i18n/language";
+import { requireUser } from "@/server/auth/session";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "اليوم" };
 
 export default async function TodayPage() {
-  const state = await getAppState();
+  const user = await requireUser();
+  const state = await getAppState(user);
   const pending = state.drafts.filter((draft) => draft.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const today = new Date().toDateString();
   const appointments = state.appointments.filter((item) => new Date(item.start).toDateString() === today && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));

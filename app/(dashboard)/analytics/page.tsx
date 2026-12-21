@@ -7,6 +7,7 @@ import { formatNumber, providerLabels, reasonLabels } from "@/lib/utils";
 import { ServerLocalized } from "@/components/i18n/server-localized";
 import { runWithLanguage } from "@/lib/i18n/server-language";
 import { getLanguage } from "@/lib/i18n/language";
+import { requireUser } from "@/server/auth/session";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "التقارير" };
@@ -16,7 +17,8 @@ function median(values: number[]): number { if (!values.length) return 0; const 
 function analyticsCutoff(days: number): Date { return new Date(Date.now() - days * 86400000); }
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  const [state, params] = await Promise.all([getAppState(), searchParams]);
+  const [user, params] = await Promise.all([requireUser(), searchParams]);
+  const state = await getAppState(user);
   const days = [7, 30, 90].includes(Number(params.days)) ? Number(params.days) : 30;
   const since = analyticsCutoff(days);
   const drafts = state.drafts.filter((draft) => new Date(draft.createdAt) >= since);

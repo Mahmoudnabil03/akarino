@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getD1, publicState, readD1Store, resetD1ProductionStore, resetD1Store, transactD1 } from "./d1-store";
-import type { AppState, AuditLog, StoreData } from "./types";
+import { scopeState } from "@/server/auth/access";
+import type { AppState, AuditLog, StoreData, User } from "./types";
 
 async function localStore() {
   return import("./local-store");
@@ -19,9 +20,9 @@ export async function transact<T>(mutation: (store: StoreData) => T | Promise<T>
   return (await localStore()).transactLocal(mutation);
 }
 
-export async function getAppState(): Promise<AppState> {
+export async function getAppState(user: User): Promise<AppState> {
   const store = await readStore();
-  return publicState(store);
+  return scopeState(publicState(store), user);
 }
 
 export async function resetDemoStore(): Promise<AppState> {

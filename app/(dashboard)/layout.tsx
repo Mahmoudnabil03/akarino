@@ -6,6 +6,7 @@ import { RealtimeRefresh } from "@/components/layout/realtime-refresh";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const [user, state] = await Promise.all([requireUser(), getAppState()]);
+  const user = await requireUser();
+  const state = await getAppState(user);
   return <AppShell user={user} state={state}><RealtimeRefresh />{children}</AppShell>;
 }
