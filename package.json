@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "demo:reset": "tsx scripts/reset-demo.ts",
+    "meta:capi:test": "tsx scripts/send-meta-capi-test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "cf:build": "node scripts/patch-opennext-windows.mjs && opennextjs-cloudflare build",

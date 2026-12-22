@@ -1,6 +1,7 @@
 import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { recordLeadStageEvents, snapshotLeadStages } from "@/server/meta/capi-outbox";
 import { createProductionStore } from "./production-store";
 import { createSeedState } from "./seed";
 import type { AppState, StoreData } from "./types";
@@ -20,7 +21,7 @@ export async function readLocalStore(): Promise<StoreData> {
     const raw = await fs.readFile(/* turbopackIgnore: true */ dataFile, "utf8");
     const parsed = JSON.parse(raw) as StoreData;
     parsed.secrets ||= { meta: {}, google: {}, webhookEvents: [] };
-    parsed.secrets.meta ||= {}; parsed.secrets.google ||= {}; parsed.secrets.webhookEvents ||= []; parsed.secrets.unansweredAlerts ||= [];
+    parsed.secrets.meta ||= {}; parsed.secrets.google ||= {}; parsed.secrets.webhookEvents ||= []; parsed.secrets.unansweredAlerts ||= []; parsed.secrets.capiEvents ||= [];
     return parsed;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -34,7 +35,9 @@ export async function transactLocal<T>(mutation: (store: StoreData) => T | Promi
   const previous = globalStore.__akarinoWriteQueue || Promise.resolve();
   const operation = previous.catch(() => undefined).then(async () => {
     const store = await readLocalStore();
+    const leadStages = snapshotLeadStages(store.leads);
     const result = await mutation(store);
+    recordLeadStageEvents(store, leadStages);
     store.revision += 1;
     await persist(store);
     return result;

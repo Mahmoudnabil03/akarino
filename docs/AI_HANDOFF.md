@@ -56,6 +56,15 @@ Both branches had built independent role-access layers; the combined branch keep
 - **Automatic viewing sync (2e).** An auto-booked viewing starts with `syncStatus` `pending` (or `not_connected` when the agent has no connected calendar), then `processMessageAutomation` dispatches `synchronizeGoogleAppointment` and returns `syncAppointmentId`. Google failures leave the local booking intact; the review card shows the sync label (`قيد المزامنة` / `متزامنة` / `فشلت` / `محفوظة في عقارينو فقط`).
 - **Product fixtures (2f).** `tests/unit/message-automation.test.ts` (15 tests) covers saved-analysis application across regenerated drafts, double-run idempotency, missing analysis skipped/failed plus retry backfill, viewing sync dispatch and not-connected state, stale version and superseded messages, booking conflict, unassigned lead notification, tentative request and DST-invalid time staying drafts, accept/reject suggestions, undo guards against later stage/visit/appointment changes, Google event removal on undo, and the retry server action.
 
+### Meta CRM Conversions API (2026-12-22)
+
+- Added Conversion Leads CRM CAPI support for dataset `1134165906136665` (`v27.0`): `server/meta/capi-payload.ts` (normalization, SHA-256 hashing, payload builder, Graph sender), `server/meta/capi-outbox.ts` (transactional outbox enqueue) and `server/meta/capi.ts` (lease-based dispatcher with retries).
+- Both `transactD1` and `transactLocal` snapshot lead stages before a mutation and enqueue an outbox record for new leads and qualification changes. The outbox lives in `secrets.capiEvents` (no PII) and dedupes by `leadId:stage`, so the initial raw `new` stage and every later stage change are sent once.
+- `repository.transact` flushes pending events after commit; `/api/internal/jobs/meta-capi` (called by the jobs Worker every 10 minutes) retries failures up to 5 attempts.
+- Added `META_DATASET_ID`, `META_CAPI_API_VERSION`, `META_CAPI_LEAD_EVENT_SOURCE` Worker vars and documented `META_CAPI_ACCESS_TOKEN` / `META_CAPI_TEST_EVENT_CODE` secrets. Test sender: `npm run meta:capi:test`.
+- `Lead.metaLeadId` is supported in the payload (optional); no Meta Lead Ads ingestion currently writes it.
+- Unit coverage: `tests/unit/meta-capi.test.ts` (payload, hashing, outbox dedupe, flush/retry/lease, local-store hook) and `tests/unit/meta-capi-repository.test.ts` (post-commit dispatch and failure isolation). 153 unit tests, `tsc --noEmit` and `eslint .` pass. Live delivery awaits the dataset access token.
+
 ### Open decisions for the owner
 
 - Audit logs are now hidden from all non-admins (remote policy, test-enforced). The inbox conversation-context panel therefore shows no per-conversation history for agents; the local branch had relevance-filtered audit visibility. Keep strict or restore filtered visibility.

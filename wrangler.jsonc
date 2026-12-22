@@ -13,7 +13,11 @@
     "DEMO_MODE": "false",
     "PRODUCTION_ADMIN_EMAIL": "mahmoudnabil03@gmail.com",
     "PRODUCTION_ADMIN_NAME": "Mahmoud Nabil",
-    "META_APP_ID": "1256641333694154"
+    "META_APP_ID": "1256641333694154",
+    "META_LOGIN_CONFIG_ID": "1599947331939645",
+    "META_DATASET_ID": "1134165906136665",
+    "META_CAPI_API_VERSION": "v27.0",
+    "META_CAPI_LEAD_EVENT_SOURCE": "Akarino"
   },
   "workers_dev": true,
   "preview_urls": false,

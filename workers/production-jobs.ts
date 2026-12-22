@@ -41,7 +41,7 @@ const handler = {
   },
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     if (controller.cron === "*/10 * * * *") {
-      const results = await Promise.allSettled([callInternal("/api/jobs/youtube", env), callInternal("/api/internal/jobs/office-reminders", env)]);
+      const results = await Promise.allSettled([callInternal("/api/jobs/youtube", env), callInternal("/api/internal/jobs/office-reminders", env), callInternal("/api/internal/jobs/meta-capi", env)]);
       for (const result of results) if (result.status === "rejected") console.error("Scheduled job failed", result.reason);
     }
     if (controller.cron === "*/30 * * * *") await callInternal("/api/internal/jobs/unanswered", env);

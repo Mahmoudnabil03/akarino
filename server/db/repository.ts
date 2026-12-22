@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { env } from "@/lib/env";
 import { getD1, publicState, readD1Store, resetD1ProductionStore, resetD1Store, transactD1 } from "./d1-store";
 import { scopeState } from "@/server/auth/access";
 import type { AppState, AuditLog, StoreData, User } from "./types";
@@ -14,10 +15,24 @@ export async function readStore(): Promise<StoreData> {
   return (await localStore()).readLocalStore();
 }
 
-export async function transact<T>(mutation: (store: StoreData) => T | Promise<T>): Promise<T> {
+export interface TransactOptions {
+  // Internal flag used by the CAPI dispatcher to update its own outbox records without recursing.
+  skipCapiFlush?: boolean;
+}
+
+export async function transact<T>(mutation: (store: StoreData) => T | Promise<T>, options?: TransactOptions): Promise<T> {
   const db = await getD1();
-  if (db) return transactD1(db, mutation);
-  return (await localStore()).transactLocal(mutation);
+  const result = db ? await transactD1(db, mutation) : await (await localStore()).transactLocal(mutation);
+  if (!options?.skipCapiFlush && env.metaCapiDatasetId && env.metaCapiAccessToken) {
+    try {
+      const { flushPendingCapiEvents } = await import("@/server/meta/capi");
+      await flushPendingCapiEvents();
+    } catch (error) {
+      // The lead change is already committed; pending events remain in the outbox for the retry job.
+      console.error("Meta CAPI flush failed", error);
+    }
+  }
+  return result;
 }
 
 export async function getAppState(user: User, collections?: readonly string[]): Promise<AppState> {

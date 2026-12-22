@@ -17,6 +17,14 @@ export const env = {
   // Optional separate app secret when Instagram runs under its own Meta app; otherwise Instagram reuses META_APP_SECRET.
   instagramAppSecret: process.env.INSTAGRAM_APP_SECRET || "",
   metaGraphVersion: process.env.META_GRAPH_VERSION || "v24.0",
+  // Meta CRM Conversions API (Conversion Leads). The dataset/pixel id is public config; the
+  // access token is generated in Events Manager and stored as an encrypted Worker secret.
+  metaCapiDatasetId: process.env.META_DATASET_ID || "",
+  metaCapiAccessToken: process.env.META_CAPI_ACCESS_TOKEN || "",
+  metaCapiApiVersion: process.env.META_CAPI_API_VERSION || "v27.0",
+  metaCapiLeadEventSource: process.env.META_CAPI_LEAD_EVENT_SOURCE || "Akarino",
+  // When set, outgoing events are tagged as test events in Events Manager Test Events.
+  metaCapiTestEventCode: process.env.META_CAPI_TEST_EVENT_CODE || "",
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
   googleRedirect: process.env.GOOGLE_OAUTH_REDIRECT_URI || "http://localhost:3000/api/oauth/google/callback",
@@ -47,3 +55,4 @@ export const hasSupabase = Boolean(env.supabaseUrl && env.supabaseAnonKey && env
 export const hasMeta = Boolean(env.metaAppId && env.metaAppSecret && env.metaVerifyToken);
 export const hasGoogle = Boolean(env.googleClientId && env.googleClientSecret && env.tokenEncryptionKey);
 export const hasInternalJobsSecret = Boolean(env.internalJobsSecret);
+export const hasMetaCapi = Boolean(env.metaCapiDatasetId && env.metaCapiAccessToken);

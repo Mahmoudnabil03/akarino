@@ -176,6 +176,9 @@ export interface Lead {
   assignmentHistory?: AssignmentHistoryEntry[];
   followUpAt?: string;
   source: Provider;
+  // Meta Lead Ads leadgen_id (15-17 digits), when the lead originated from a Facebook/Instagram
+  // instant form. Sent as user_data.lead_id on Conversion Leads CRM events.
+  metaLeadId?: string;
   notes?: string;
   labelDecisions?: Partial<Record<import("@/lib/lead-labels").LeadLabel, import("@/lib/lead-labels").LabelDecision>>;
   labelAnalysis?: { version: number; intent?: ListingType; suggestions: import("@/lib/lead-labels").LabelSuggestion[] };
@@ -433,11 +436,32 @@ export interface WebhookEventRecord {
   processedAt?: string;
 }
 
+export type CapiEventStatus = "pending" | "sending" | "sent" | "failed" | "skipped";
+
+export interface CapiEventRecord {
+  id: string;
+  eventId: string;
+  eventName: string;
+  leadId: string;
+  stage: Lead["qualification"];
+  eventTime: number;
+  status: CapiEventStatus;
+  attempts: number;
+  error?: string;
+  fbtraceId?: string;
+  lockedAt?: string;
+  sentAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PrivateIntegrationState {
   meta: Record<string, { encryptedToken: string; expiresAt?: string; connectedByFbUserId?: string }>;
   google: Record<string, { encryptedRefreshToken: string; encryptedAccessToken?: string; expiryDate?: number }>;
   webhookEvents: WebhookEventRecord[];
   unansweredAlerts?: string[];
+  // Transactional outbox for Meta CRM Conversions API events. Never contains raw or hashed PII.
+  capiEvents?: CapiEventRecord[];
 }
 
 export interface StoreData extends AppState {
