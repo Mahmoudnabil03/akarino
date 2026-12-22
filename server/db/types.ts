@@ -442,11 +442,13 @@ export interface CapiEventRecord {
   id: string;
   eventId: string;
   eventName: string;
+  contentName?: string;
   leadId: string;
   stage: Lead["qualification"];
   eventTime: number;
   status: CapiEventStatus;
   attempts: number;
+  retryable?: boolean;
   error?: string;
   fbtraceId?: string;
   lockedAt?: string;

@@ -1,7 +1,7 @@
 import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { recordLeadStageEvents, snapshotLeadStages } from "@/server/meta/capi-outbox";
+import { recordCapiBusinessEvents, snapshotCapiBusinessState } from "@/server/meta/capi-outbox";
 import { createProductionStore } from "./production-store";
 import { createSeedState } from "./seed";
 import type { AppState, StoreData } from "./types";
@@ -35,9 +35,9 @@ export async function transactLocal<T>(mutation: (store: StoreData) => T | Promi
   const previous = globalStore.__akarinoWriteQueue || Promise.resolve();
   const operation = previous.catch(() => undefined).then(async () => {
     const store = await readLocalStore();
-    const leadStages = snapshotLeadStages(store.leads);
+    const capiBefore = snapshotCapiBusinessState(store);
     const result = await mutation(store);
-    recordLeadStageEvents(store, leadStages);
+    recordCapiBusinessEvents(store, capiBefore);
     store.revision += 1;
     await persist(store);
     return result;

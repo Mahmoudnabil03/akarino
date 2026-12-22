@@ -11,6 +11,7 @@ const leadSchema = z.object({
   intent: z.enum(["rent", "sale"]).optional(), budgetMin: z.coerce.number().nonnegative().optional(), budgetMax: z.coerce.number().nonnegative().optional(),
   bedrooms: z.coerce.number().int().min(0).max(50).optional(), preferredAreas: z.array(z.string()).max(10),
   timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().min(1).optional(), followUpAt: z.string().datetime({ offset: true }).optional(), notes: z.string().max(3000).optional(),
+  metaLeadId: z.string().regex(/^\d{15,17}$/, "معرّف عميل Meta يجب أن يتكون من ١٥ إلى ١٧ رقمًا.").optional(),
 }).refine((value) => value.budgetMin === undefined || value.budgetMax === undefined || value.budgetMin <= value.budgetMax, { message: "الحد الأدنى للميزانية يجب ألا يتجاوز الحد الأقصى." });
 
 function appendHistory<T extends { assigneeId?: string; assignedBy?: string; assignedAt?: string; assignmentHistory?: Array<{ fromAssigneeId?: string; toAssigneeId?: string; assignedBy: string; assignedAt: string }> }>(

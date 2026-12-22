@@ -36,6 +36,7 @@ function currentConfig(): CapiConfig | null {
 
 function isFlushable(event: CapiEventRecord, nowMs: number): boolean {
   if (event.status === "sent" || event.status === "skipped") return false;
+  if (event.retryable === false) return false;
   if (event.attempts >= MAX_SEND_ATTEMPTS) return false;
   if (event.status === "sending") {
     const lockedAt = event.lockedAt ? Date.parse(event.lockedAt) : Number.NaN;
@@ -57,6 +58,7 @@ async function claimEvent(eventId: string): Promise<CapiClaim | null> {
     const event = (store.secrets.capiEvents || []).find((item) => item.id === eventId);
     if (!event) return null;
     if (event.status === "sent" || event.status === "skipped") return null;
+    if (event.retryable === false) return null;
     if (event.attempts >= MAX_SEND_ATTEMPTS) return null;
     const timestamp = new Date().toISOString();
     if (event.status === "sending") {
@@ -101,6 +103,7 @@ async function deliverEvent(eventId: string, config: CapiConfig): Promise<"sent"
         phone: contact?.phone,
         metaLeadId: lead.metaLeadId,
         eventId: event.eventId,
+        contentName: event.contentName,
       })
     : null;
   if (!payload) {
@@ -119,6 +122,7 @@ async function deliverEvent(eventId: string, config: CapiConfig): Promise<"sent"
   if (result.ok) {
     await finalizeEvent(eventId, {
       status: "sent",
+      retryable: false,
       error: undefined,
       fbtraceId: result.fbtraceId,
       sentAt: new Date().toISOString(),
@@ -127,6 +131,7 @@ async function deliverEvent(eventId: string, config: CapiConfig): Promise<"sent"
   }
   await finalizeEvent(eventId, {
     status: "failed",
+    retryable: result.retryable,
     error: (result.error || "unknown_error").slice(0, 500),
   });
   return "failed";

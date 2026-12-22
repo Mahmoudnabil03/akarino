@@ -1,5 +1,5 @@
 import "server-only";
-import { recordLeadStageEvents, snapshotLeadStages } from "@/server/meta/capi-outbox";
+import { recordCapiBusinessEvents, snapshotCapiBusinessState } from "@/server/meta/capi-outbox";
 import { createProductionStore } from "./production-store";
 import { createSeedState } from "./seed";
 import type { AppState, StoreData } from "./types";
@@ -172,9 +172,9 @@ export async function transactD1<T>(db: D1Database, mutation: (store: StoreData)
   for (let attempt = 0; attempt < MAX_TRANSACTION_ATTEMPTS; attempt += 1) {
     const store = await readD1Store(db);
     const expectedRevision = store.revision;
-    const leadStages = snapshotLeadStages(store.leads);
+    const capiBefore = snapshotCapiBusinessState(store);
     const result = await mutation(store);
-    recordLeadStageEvents(store, leadStages);
+    recordCapiBusinessEvents(store, capiBefore);
     store.revision = expectedRevision + 1;
     try {
       await writeD1Store(db, store, expectedRevision);

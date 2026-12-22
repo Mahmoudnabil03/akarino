@@ -59,6 +59,7 @@ describe("Meta CAPI transaction wiring in the repository", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
     await expect(transact((store) => {
       const lead = store.leads.find((item) => item.id === "lead-mona")!;
+      lead.source = "messenger";
       lead.qualification = "lost";
       lead.updatedAt = new Date().toISOString();
     })).resolves.toBeUndefined();

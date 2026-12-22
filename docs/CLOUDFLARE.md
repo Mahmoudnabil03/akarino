@@ -154,51 +154,9 @@ Required only when enabling the corresponding integration:
 
 The deployed app uses the built-in deterministic agent. Firebase Auth is implemented and deployed but stays dormant until the Firebase build variables are set; until then the workspace uses demo login. External channel delivery stays disabled until the relevant production credentials and permissions are configured.
 
-## Meta CRM Conversions API (Conversion Leads)
+## Meta CRM Conversions API
 
-Lead-stage changes are uploaded to the Meta CRM dataset `1134165906136665` (Meta Graph `v27.0`) using the Conversion Leads payload:
-
-- `event_name`: `Lead` (all stages; one event per lead stage)
-- `action_source`: `system_generated`
-- `custom_data.event_source`: `crm`
-- `custom_data.lead_event_source`: `Akarino` (`META_CAPI_LEAD_EVENT_SOURCE`)
-- `user_data`: SHA-256 hashed `em` and `ph` (normalized per Meta rules; local Egyptian `01XXXXXXXXX` numbers become `201XXXXXXXXX`), plus optional `lead_id` from `Lead.metaLeadId` when it is a valid 15-17 digit number
-- `event_time`: UNIX seconds of the lead update
-- `event_id`: deterministic `akarino:lead:<leadId>:<stage>` so Meta can deduplicate
-
-### Configuration
-
-Worker variables (already in `wrangler.jsonc`): `META_DATASET_ID=1134165906136665`, `META_CAPI_API_VERSION=v27.0`, `META_CAPI_LEAD_EVENT_SOURCE=Akarino`.
-
-Secrets (never commit):
-
-```bash
-npx wrangler secret put META_CAPI_ACCESS_TOKEN
-# Optional while verifying in Events Manager > Test Events:
-npx wrangler secret put META_CAPI_TEST_EVENT_CODE
-```
-
-Get the access token from Events Manager > dataset `1134165906136665` > Settings > Conversions API > **Generate access token**. Remove `META_CAPI_TEST_EVENT_CODE` once verification is complete. Until `META_CAPI_ACCESS_TOKEN` is set, no events are enqueued.
-
-### How events are sent
-
-- Any committed store transaction that creates a lead (including the initial raw `new` stage) or changes `lead.qualification` enqueues one outbox record per `leadId:stage`. This covers manual lead edits, AI stage automation/accept/undo, draft approval, appointment confirmation and message ingestion.
-- Records are stored in `secrets.capiEvents` with no raw or hashed customer data (only internal lead id, stage, status, attempts, trace id and timestamps). Re-saving the same stage or revisiting an already-recorded stage does not enqueue a duplicate.
-- After commit, the outbox flushes pending events to `POST https://graph.facebook.com/v27.0/1134165906136665/events?access_token=...`. Failures remain recorded and retry automatically on later writes and every 10 minutes via `/api/internal/jobs/meta-capi` (up to 5 attempts). Events with no email, phone or valid Meta lead id are skipped because Meta requires at least one customer information parameter.
-- `Lead.metaLeadId` is optional and currently has no UI/Lead Ads ingestion populating it; once Meta Lead Ads ingestion stores the `leadgen_id` there, every event for that lead includes `lead_id`.
-
-### Verify
-
-Send a test event without touching production data:
-
-```bash
-META_DATASET_ID=1134165906136665 \
-META_CAPI_ACCESS_TOKEN=... \
-META_CAPI_TEST_EVENT_CODE=TEST123 \
-npm run meta:capi:test -- --email lead@example.com --phone +201005550182 --lead-id 1234567890123456
-```
-
-The result should show `"ok": true` and a `fbtraceId`; the event appears in Events Manager > Test Events. In production, open a lead with an email or phone and change its stage to verify a live event in Events Manager.
+See [Meta CRM conversion events](META_CRM_EVENTS.md) for the event map, configuration and verification steps.
 
 ## Verification performed
 

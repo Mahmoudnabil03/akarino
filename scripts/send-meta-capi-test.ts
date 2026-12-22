@@ -1,4 +1,6 @@
 import { buildCapiLeadEvent, postCapiEvent } from "../server/meta/capi-payload";
+import { CAPI_STAGE_NAMES } from "../lib/meta-crm-events";
+import type { Lead } from "../server/db/types";
 
 // Sends one Meta Conversion Leads CRM event directly to the Graph API endpoint. Useful for
 // verifying the dataset access token and payload before/after wiring production traffic.
@@ -31,19 +33,34 @@ async function main() {
   const metaLeadId = argument("lead-id") || process.env.CAPI_TEST_LEAD_ID;
   const eventTimeArg = argument("event-time") || process.env.CAPI_TEST_EVENT_TIME;
   const eventTime = eventTimeArg ? Number(eventTimeArg) : Math.floor(Date.now() / 1000);
+  const stage = argument("stage") || "new";
+  const milestone = argument("milestone");
+  const milestones: Record<string, { name: string; content?: string }> = {
+    contact: { name: "Contact" }, "office-scheduled": { name: "Schedule", content: "Office visit" },
+    "viewing-scheduled": { name: "Schedule", content: "Property viewing" },
+    "office-completed": { name: "OfficeVisitCompleted", content: "Office visit" },
+    "viewing-completed": { name: "PropertyViewingCompleted", content: "Property viewing" },
+  };
 
   if (!datasetId || !accessToken) {
     console.error("META_DATASET_ID and META_CAPI_ACCESS_TOKEN are required.");
     process.exit(1);
   }
+  if (!testEventCode || !Object.hasOwn(CAPI_STAGE_NAMES, stage) || (milestone && !Object.hasOwn(milestones, milestone))) {
+    console.error("Provide a test event code and a valid --stage or --milestone.");
+    process.exit(1);
+  }
+  const selected = milestone ? milestones[milestone] : undefined;
   const event = buildCapiLeadEvent({
     leadId: "test-lead",
-    stage: "new",
+    stage: stage as Lead["qualification"],
     eventTime,
     leadEventSource,
     email,
     phone,
     metaLeadId,
+    eventName: selected?.name || CAPI_STAGE_NAMES[stage as Lead["qualification"]],
+    contentName: selected?.content,
     eventId: `akarino:test:${Date.now()}`,
   });
   if (!event) {

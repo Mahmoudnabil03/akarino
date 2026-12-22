@@ -14,6 +14,7 @@ export interface CapiLeadEventInput {
   phone?: string;
   metaLeadId?: string;
   eventId?: string;
+  contentName?: string;
 }
 
 export interface CapiLeadEvent {
@@ -29,6 +30,7 @@ export interface CapiLeadEvent {
   custom_data: {
     event_source: "crm";
     lead_event_source: string;
+    content_name?: string;
   };
 }
 
@@ -113,6 +115,7 @@ export function buildCapiLeadEvent(input: CapiLeadEventInput): CapiLeadEvent | n
     custom_data: {
       event_source: "crm",
       lead_event_source: input.leadEventSource || DEFAULT_CAPI_LEAD_EVENT_SOURCE,
+      ...(input.contentName ? { content_name: input.contentName } : {}),
     },
   };
 }
@@ -135,7 +138,7 @@ export async function postCapiEvent(config: CapiSendConfig, event: CapiLeadEvent
     const payload = await response.json().catch(() => null) as {
       events_received?: number;
       fbtrace_id?: string;
-      error?: { message?: string; code?: number; error_subcode?: number; fbtrace_id?: string };
+      error?: { message?: string; code?: number; error_subcode?: number; fbtrace_id?: string; is_transient?: boolean };
     } | null;
     if (!response.ok || payload?.error) {
       const message = payload?.error?.message || `Meta CAPI request failed with HTTP ${response.status}`;
@@ -146,10 +149,11 @@ export async function postCapiEvent(config: CapiSendConfig, event: CapiLeadEvent
         ok: false,
         error: `${message}${detail}`,
         fbtraceId: payload?.fbtrace_id || payload?.error?.fbtrace_id,
-        retryable: response.status >= 500 || response.status === 429,
+        retryable: response.status >= 500 || response.status === 429 || Boolean(payload?.error?.is_transient),
         status: response.status,
       };
     }
+    if (!payload?.events_received) return { ok: false, error: "Meta did not confirm receipt of the event", retryable: true, status: response.status };
     return {
       ok: true,
       eventsReceived: payload?.events_received ?? 0,

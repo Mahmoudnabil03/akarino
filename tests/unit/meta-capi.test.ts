@@ -219,7 +219,7 @@ describe("Meta CAPI flush", () => {
     const body = JSON.parse(init.body);
     expect(body.test_event_code).toBeUndefined();
     expect(body.data[0]).toMatchObject({
-      event_name: "Lead",
+      event_name: "QualifiedLead",
       action_source: "system_generated",
       user_data: { em: [sha256Hex("lead@example.com")], ph: [sha256Hex("201005550182")] },
       custom_data: { event_source: "crm", lead_event_source: "Akarino" },
@@ -299,7 +299,7 @@ describe("lead stage outbox hook in the local store", () => {
       const persisted = JSON.parse(readFileSync(process.env.LOCAL_DATA_FILE, "utf8")) as StoreData;
       const events = persisted.secrets.capiEvents || [];
       expect(events).toHaveLength(1);
-      expect(events[0]).toMatchObject({ id: "lead-mai:won", leadId: "lead-mai", stage: "won", status: "pending", eventName: "Lead" });
+      expect(events[0]).toMatchObject({ id: "lead-mai:won", leadId: "lead-mai", stage: "won", status: "pending", eventName: "ConvertedLead" });
     } finally {
       delete process.env.LOCAL_DATA_FILE;
       rmSync(directory, { recursive: true, force: true });
