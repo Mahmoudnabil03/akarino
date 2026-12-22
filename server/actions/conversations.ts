@@ -7,7 +7,7 @@ import { decryptToken } from "@/lib/encryption/token";
 import { createDraft } from "@/server/conversations/drafts";
 import { providerCapability, replyWindowState } from "@/server/ai/guardrails/policies";
 import { requireUser } from "@/server/auth/session";
-import { ASSIGN_DENIED_MESSAGE, appendAssignmentHistory, canAssignRecords } from "@/server/auth/access";
+import { ASSIGN_DENIED_MESSAGE, appendAssignmentHistory, assertConversationAccess, canAssignRecords } from "@/server/auth/access";
 import { getChannelAdapter } from "@/server/channels";
 import type { OutboundRequest, OutboundResult } from "@/server/channels";
 import { audit, id, now, readStore, requireRecord, transact } from "@/server/db/repository";
@@ -18,17 +18,14 @@ function refresh(): void {
   revalidatePath("/", "layout");
 }
 
-function assertAssignedReviewer(user: { id: string; role: string }, conversation: { assigneeId?: string }): void {
-  if (user.role === "agent" && conversation.assigneeId && conversation.assigneeId !== user.id) throw new Error("يمكنك مراجعة المحادثات المسندة إليك فقط؛ اطلب من مدير المبيعات تعيينها لك أو تولُّيها أولًا.");
-}
-
 export async function simulateIncomingAction(input: { conversationId?: string; name?: string; text: string; type?: "private" | "comment" }): Promise<ActionResult> {
   try {
-    const user = await requireUser();
+    const user = await requireUser(["admin"]);
     const values = simulatorInputSchema.parse(input);
     const prepared = await transact((store) => {
       let conversation = values.conversationId ? store.conversations.find((item) => item.id === values.conversationId) : undefined;
       if (values.conversationId) requireRecord(conversation, "المحادثة");
+      if (conversation) assertConversationAccess(user, conversation);
       if (!conversation) {
         const contact = { id: id("contact"), organizationId: store.organization.id, name: values.name || "عميل تجريبي", username: `simulator.${Date.now()}`, consentToContact: values.type !== "comment", avatarColor: "#79A99E", createdAt: now() };
         store.contacts.unshift(contact);
@@ -51,6 +48,17 @@ export async function simulateIncomingAction(input: { conversationId?: string; n
         lead = { id: id("lead"), organizationId: store.organization.id, contactId: conversation.contactId, conversationId: conversation.id, currency: "EGP", preferredAreas: [], qualification: "new", assigneeId: conversation.assigneeId, source: conversation.provider, updatedAt: now() };
         store.leads.unshift(lead);
       }
+      store.notifications.unshift({
+        id: id("notice"),
+        organizationId: store.organization.id,
+        userId: conversation.assigneeId,
+        title: "رسالة واردة جديدة",
+        detail: `${store.contacts.find((item) => item.id === conversation!.contactId)?.name || "عميل تجريبي"} — المحاكي`,
+        kind: "review",
+        href: `/inbox?conversation=${conversation.id}`,
+        read: false,
+        createdAt: now(),
+      });
       audit(store, { actorId: user.id, action: "conversation.message_received", entityType: "conversation", entityId: conversation.id, metadata: { provider: conversation.provider, type: conversation.type, simulated: true } });
       return { conversationId: conversation.id, sourceMessageId: message.id, aiMode: conversation.aiMode };
     });
@@ -66,8 +74,8 @@ export async function regenerateDraftAction(conversationId: string): Promise<Act
     const user = await requireUser();
     const store = await readStore();
     const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+    assertConversationAccess(user, conversation);
     if (conversation.aiMode !== "supervised") throw new Error("استأنف وضع المراجعة الذكية قبل توليد مسودة.");
-    assertAssignedReviewer(user, conversation);
     const latest = store.messages.filter((item) => item.conversationId === conversationId && item.direction === "incoming" && item.kind === "text").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     requireRecord(latest, "رسالة واردة");
     const draftId = await createDraft(conversationId, latest.id, user.id);
@@ -99,7 +107,7 @@ export async function approveDraftAction(draftId: string, finalText: string): Pr
       const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
       if (draft.status !== "pending") throw new Error("هذه المسودة لم تعد قابلة للاعتماد. راجع حالتها الحالية.");
       const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
-      assertAssignedReviewer(user, conversation);
+      assertConversationAccess(user, conversation);
       if (draft.conversationVersion !== conversation.version) {
         draft.status = "stale";
         throw new Error("وصلت رسالة أحدث؛ أصبحت المسودة قديمة ولا يمكن إرسالها.");
@@ -177,7 +185,7 @@ export async function rejectDraftAction(draftId: string): Promise<ActionResult> 
       if (draft.status !== "pending") throw new Error("يمكن رفض المسودات قيد المراجعة فقط.");
       draft.status = "rejected"; draft.reviewerAction = "rejected"; draft.reviewerId = user.id; draft.reviewedAt = now();
       const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
-      assertAssignedReviewer(user, conversation);
+      assertConversationAccess(user, conversation);
       conversation.status = "open";
       store.feedback.unshift({ id: id("feedback"), organizationId: store.organization.id, draftId, action: "rejected", originalText: draft.text, context: { intent: draft.intent, provider: conversation.provider, listingIds: draft.listingIds }, createdAt: now() });
       audit(store, { actorId: user.id, action: "reply.rejected", entityType: "reply_draft", entityId: draft.id, metadata: { conversationId: conversation.id } });
@@ -191,11 +199,10 @@ export async function setConversationModeAction(conversationId: string, mode: "s
     const user = await requireUser();
     await transact((store) => {
       const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
       conversation.aiMode = mode;
       if (mode === "human") {
-        conversation.assigneeId = user.id;
-        const lead = store.leads.find((item) => item.conversationId === conversationId);
-        if (lead) { lead.assigneeId = user.id; lead.updatedAt = now(); }
+        // Assignment is admin-controlled; human mode does not assign or reassign records.
       }
       if (mode !== "supervised") store.drafts.filter((item) => item.conversationId === conversationId && item.status === "pending").forEach((item) => { item.status = "stale"; item.failureReason = "أوقفها تدخل بشري."; });
       if (mode === "human") conversation.status = "open";
@@ -213,6 +220,7 @@ export async function sendManualReplyAction(conversationId: string, text: string
     if (!text.trim() || text.length > 4000) throw new Error("اكتب ردًا صالحًا أولًا.");
     const request = await transact((store) => {
       const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
       const window = replyWindowState(conversation);
       if (!window.allowed) throw new Error(window.reason);
       const capability = providerCapability(conversation.provider, conversation.type === "comment" ? "public_reply" : "private_reply");
@@ -237,7 +245,8 @@ export async function addInternalNoteAction(conversationId: string, text: string
     const user = await requireUser();
     if (!text.trim() || text.length > 2000) throw new Error("الملاحظة مطلوبة وبحد أقصى ٢٠٠٠ حرف.");
     await transact((store) => {
-      requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
       store.messages.push({ id: id("note"), organizationId: store.organization.id, conversationId, direction: "outgoing", kind: "note", text: text.trim(), authorId: user.id, delivery: "received", createdAt: now() });
       audit(store, { actorId: user.id, action: "conversation.note_added", entityType: "conversation", entityId: conversationId, metadata: {} });
     });
@@ -266,7 +275,7 @@ export async function assignConversationAction(conversationId: string, assigneeI
         audit(store, { actorId: actor.id, action: "conversation.unassigned", entityType: "conversation", entityId: conversation.id, metadata: { previousAssigneeId } });
         return "أُلغي تعيين المحادثة وعادت إلى قائمة الإدارة المركزية.";
       }
-      const assignee = requireRecord(store.users.find((item) => item.id === targetId && item.active), "مسؤول المبيعات");
+      const assignee = requireRecord(store.users.find((item) => item.id === targetId && item.active && item.role === "agent"), "مسؤول المبيعات النشط");
       appendAssignmentHistory(conversation, assignee.id, actor.id, timestamp);
       if (lead) { appendAssignmentHistory(lead, assignee.id, actor.id, timestamp); lead.updatedAt = timestamp; }
       if (previousAssigneeId !== assignee.id && assignee.id !== actor.id) {
@@ -294,6 +303,7 @@ export async function markConversationReadAction(conversationId: string): Promis
     const user = await requireUser();
     await transact((store) => {
       const conversation = requireRecord(store.conversations.find((item) => item.id === conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
       conversation.unread = 0;
       audit(store, { actorId: user.id, action: "conversation.read", entityType: "conversation", entityId: conversationId, metadata: {} });
     });

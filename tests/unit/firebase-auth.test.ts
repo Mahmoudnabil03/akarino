@@ -25,8 +25,8 @@ beforeAll(async () => {
   privateKey = await importPKCS8(forge.pki.privateKeyInfoToPem(privateKeyInfo), "RS256");
 });
 
-async function signToken(options: { audience?: string; expiresIn?: string; kid?: string } = {}): Promise<string> {
-  return new SignJWT({ email: "admin@example.com", user_id: "uid-123" })
+async function signToken(options: { audience?: string; expiresIn?: string; kid?: string; emailVerified?: boolean } = {}): Promise<string> {
+  return new SignJWT({ email: "admin@example.com", user_id: "uid-123", email_verified: options.emailVerified ?? true })
     .setProtectedHeader({ alg: "RS256", kid: options.kid ?? KID })
     .setIssuer(`https://securetoken.google.com/${PROJECT_ID}`)
     .setAudience(options.audience ?? PROJECT_ID)
@@ -41,7 +41,13 @@ describe("firebase id token verification", () => {
   it("accepts a valid token and returns the email and uid", async () => {
     const token = await signToken();
     const session = await verifyFirebaseIdToken(token, { projectId: PROJECT_ID, fetchCerts: fetchKnownCerts });
-    expect(session).toEqual({ uid: "uid-123", email: "admin@example.com" });
+    expect(session).toEqual({ uid: "uid-123", email: "admin@example.com", emailVerified: true });
+  });
+
+  it("returns emailVerified false for an unverified email claim", async () => {
+    const token = await signToken({ emailVerified: false });
+    const session = await verifyFirebaseIdToken(token, { projectId: PROJECT_ID, fetchCerts: fetchKnownCerts });
+    expect(session?.emailVerified).toBe(false);
   });
 
   it("rejects an expired token", async () => {

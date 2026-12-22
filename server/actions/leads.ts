@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ACCESS_DENIED_MESSAGE, ASSIGN_DENIED_MESSAGE, canAssignRecords, canMutateConversation, canMutateLead } from "@/server/auth/access";
+import { ACCESS_DENIED_MESSAGE, ASSIGN_DENIED_MESSAGE, assertConversationAccess, canAssignRecords, canMutateConversation, canMutateLead } from "@/server/auth/access";
 import { requireUser } from "@/server/auth/session";
 import { audit, id, now, requireRecord, transact } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
@@ -10,7 +10,7 @@ import { actionError, actionOk, type ActionResult } from "./result";
 const leadSchema = z.object({
   intent: z.enum(["rent", "sale"]).optional(), budgetMin: z.coerce.number().nonnegative().optional(), budgetMax: z.coerce.number().nonnegative().optional(),
   bedrooms: z.coerce.number().int().min(0).max(50).optional(), preferredAreas: z.array(z.string()).max(10),
-  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().optional(), notes: z.string().max(3000).optional(),
+  timing: z.string().max(200).optional(), qualification: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]), assigneeId: z.string().min(1).optional(), followUpAt: z.string().datetime({ offset: true }).optional(), notes: z.string().max(3000).optional(),
 }).refine((value) => value.budgetMin === undefined || value.budgetMax === undefined || value.budgetMin <= value.budgetMax, { message: "الحد الأدنى للميزانية يجب ألا يتجاوز الحد الأقصى." });
 
 function appendHistory<T extends { assigneeId?: string; assignedBy?: string; assignedAt?: string; assignmentHistory?: Array<{ fromAssigneeId?: string; toAssigneeId?: string; assignedBy: string; assignedAt: string }> }>(
@@ -79,6 +79,8 @@ export async function updateLeadAction(leadId: string, input: unknown): Promise<
     const values = leadSchema.parse(input);
     await transact((store) => {
       const lead = requireRecord(store.leads.find((item) => item.id === leadId), "العميل المحتمل");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === lead.conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
       if (!canMutateLead(user, lead)) throw new Error(ACCESS_DENIED_MESSAGE);
       const requestedAssignee = values.assigneeId?.trim() || "";
       const currentAssignee = lead.assigneeId || "";
@@ -91,15 +93,14 @@ export async function updateLeadAction(leadId: string, input: unknown): Promise<
       Object.assign(lead, leadFields, { updatedAt: now() });
       if (canAssignRecords(user) && requestedAssignee !== currentAssignee) {
         const timestamp = now();
-        const conversation = store.conversations.find((item) => item.id === lead.conversationId);
         if (!requestedAssignee) {
           appendHistory(lead, undefined, user.id, timestamp);
-          if (conversation) appendHistory(conversation, undefined, user.id, timestamp);
+          appendHistory(conversation, undefined, user.id, timestamp);
           audit(store, { actorId: user.id, action: "lead.unassigned", entityType: "lead", entityId: lead.id, metadata: { conversationId: lead.conversationId, previousAssigneeId: currentAssignee || undefined } });
         } else {
-          const assignee = requireRecord(store.users.find((item) => item.id === requestedAssignee && item.active), "مسؤول العميل");
+          const assignee = requireRecord(store.users.find((item) => item.id === requestedAssignee && item.active && item.role === "agent"), "مسؤول العميل النشط");
           appendHistory(lead, assignee.id, user.id, timestamp);
-          if (conversation) appendHistory(conversation, assignee.id, user.id, timestamp);
+          appendHistory(conversation, assignee.id, user.id, timestamp);
           if (assignee.id !== user.id) {
             const contact = store.contacts.find((item) => item.id === lead.contactId);
             store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, userId: assignee.id, title: "تم تعيين عميل محتمل جديد لك", detail: `${contact?.name || "عميل"} — بواسطة ${user.name}`, kind: "review", href: `/leads?lead=${lead.id}`, read: false, createdAt: timestamp });
@@ -119,6 +120,8 @@ export async function deleteContactDataAction(contactId: string, confirmation: s
     const user = await requireUser(["admin"]);
     await transact((store) => {
       const contact = requireRecord(store.contacts.find((item) => item.id === contactId), "جهة الاتصال");
+      const conversation = store.conversations.find((item) => item.contactId === contactId);
+      if (conversation) assertConversationAccess(user, conversation);
       if (confirmation !== contact.name) throw new Error("اكتب اسم العميل كاملًا لتأكيد حذف بياناته.");
       const conversationIds = store.conversations.filter((item) => item.contactId === contactId).map((item) => item.id);
       const draftIds = store.drafts.filter((item) => conversationIds.includes(item.conversationId)).map((item) => item.id);

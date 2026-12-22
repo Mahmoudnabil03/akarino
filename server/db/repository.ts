@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getD1, publicState, readD1Store, resetD1ProductionStore, resetD1Store, transactD1 } from "./d1-store";
-import { scopeAppStateForUser } from "@/server/auth/access";
+import { scopeState } from "@/server/auth/access";
 import type { AppState, AuditLog, StoreData, User } from "./types";
 
 async function localStore() {
@@ -20,15 +20,22 @@ export async function transact<T>(mutation: (store: StoreData) => T | Promise<T>
   return (await localStore()).transactLocal(mutation);
 }
 
-export async function getAppState(): Promise<AppState> {
+export async function getAppState(user: User, collections?: readonly string[]): Promise<AppState> {
+  const db = await getD1();
+  if (db && collections?.length) {
+    return scopeState(publicState(await readD1Store(db, collections)), user);
+  }
   const store = await readStore();
-  return publicState(store);
+  return scopeState(publicState(store), user);
 }
 
-// Role-scoped state loader: always prefer this over getAppState() in dashboard pages and user APIs.
-export async function getAppStateForUser(user: User): Promise<AppState> {
-  const state = await getAppState();
-  return scopeAppStateForUser(state, user);
+export async function getStoreRevision(): Promise<number> {
+  const db = await getD1();
+  if (db) {
+    const row = await db.prepare("SELECT revision FROM app_store WHERE store_key = ?").bind("org-akarino").first<{ revision: number }>();
+    if (row) return Number(row.revision);
+  }
+  return (await readStore()).revision;
 }
 
 export async function resetDemoStore(): Promise<AppState> {

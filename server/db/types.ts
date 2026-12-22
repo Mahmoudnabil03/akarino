@@ -42,6 +42,7 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  canViewAll?: boolean;
   title: string;
   initials: string;
   active: boolean;
@@ -164,6 +165,7 @@ export interface Lead {
   assignedBy?: string;
   assignedAt?: string;
   assignmentHistory?: AssignmentHistoryEntry[];
+  followUpAt?: string;
   source: Provider;
   notes?: string;
   labelDecisions?: Partial<Record<import("@/lib/lead-labels").LeadLabel, import("@/lib/lead-labels").LabelDecision>>;
@@ -417,6 +419,7 @@ export interface PrivateIntegrationState {
   meta: Record<string, { encryptedToken: string; expiresAt?: string; connectedByFbUserId?: string }>;
   google: Record<string, { encryptedRefreshToken: string; encryptedAccessToken?: string; expiryDate?: number }>;
   webhookEvents: WebhookEventRecord[];
+  unansweredAlerts?: string[];
 }
 
 export interface StoreData extends AppState {

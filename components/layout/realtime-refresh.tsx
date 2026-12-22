@@ -4,13 +4,27 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 
-export function RealtimeRefresh() {
+export function RealtimeRefresh({ initialRevision }: { initialRevision: number }) {
   const router = useRouter();
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastRevision = initialRevision;
     const refresh = () => { clearTimeout(timer); timer = setTimeout(() => router.refresh(), 350); };
-    const poll = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 5_000);
+    const poll = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch("/api/revision", { cache: "no-store" });
+        if (!response.ok) return;
+        const payload = await response.json() as { revision: number };
+        if (payload.revision !== lastRevision) {
+          lastRevision = payload.revision;
+          refresh();
+        }
+      } catch {
+        // A transient polling failure should not refresh or discard the current page.
+      }
+    }, 15_000);
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", refresh);
@@ -28,6 +42,6 @@ export function RealtimeRefresh() {
       window.removeEventListener("focus", refresh);
       if (supabase && channel) void supabase.removeChannel(channel);
     };
-  }, [router]);
+  }, [router, initialRevision]);
   return null;
 }

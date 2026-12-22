@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { getD1 } from "@/server/db/d1-store";
 import { getAppState } from "@/server/db/repository";
+import { requireUser } from "@/server/auth/session";
 
 export async function GET() {
+  const user = await requireUser();
   const db = await getD1();
-  const state = await getAppState();
+  const state = await getAppState(user);
   return NextResponse.json({
     status: "ok",
     service: "akarino-sales-agent",

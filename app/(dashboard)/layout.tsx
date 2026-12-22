@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/layout/app-shell";
 import { requireUser } from "@/server/auth/session";
-import { getAppStateForUser } from "@/server/db/repository";
+import { getAppState } from "@/server/db/repository";
 import { RealtimeRefresh } from "@/components/layout/realtime-refresh";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +9,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Role-scoped state: nav badges, global search, and the notification bell only reflect
   // records the signed-in user is allowed to see.
   const user = await requireUser();
-  const state = await getAppStateForUser(user);
-  return <AppShell user={user} state={state}><RealtimeRefresh />{children}</AppShell>;
+  const state = await getAppState(user);
+  return <AppShell user={user} state={state}><RealtimeRefresh initialRevision={state.revision} />{children}</AppShell>;
 }

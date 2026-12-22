@@ -4,11 +4,17 @@ export const ACCESS_DENIED_MESSAGE = "ليست لديك صلاحية للوصو�
 export const ASSIGN_DENIED_MESSAGE = "تعيين أو إعادة تعيين العملاء والمحادثات متاح لمدير النظام فقط.";
 
 // Admins always have global visibility. Managers only get global read visibility when an Admin
-// explicitly grants `permissions.viewAllLeads`. Sales agents never have global visibility.
-export function hasGlobalLeadAccess(user: Pick<User, "role" | "permissions">): boolean {
+// explicitly grants it — the settings "كل السجلات" toggle (`canViewAll`) or the structured
+// `permissions.viewAllLeads` flag. Sales agents never have global visibility.
+export function hasGlobalLeadAccess(user: Pick<User, "role" | "canViewAll" | "permissions">): boolean {
   if (user.role === "admin") return true;
-  if (user.role === "manager" && user.permissions?.viewAllLeads === true) return true;
+  if (user.role === "manager" && (user.canViewAll === true || user.permissions?.viewAllLeads === true)) return true;
   return false;
+}
+
+// Alias used by the server access policy helpers.
+export function seesAll(user: User): boolean {
+  return hasGlobalLeadAccess(user);
 }
 
 // Only Admins can assign, reassign, or unassign leads and customer conversations.
@@ -16,19 +22,31 @@ export function canAssignRecords(user: Pick<User, "role">): boolean {
   return user.role === "admin";
 }
 
-export function canAccessConversation(user: Pick<User, "id" | "role" | "permissions">, conversation: Pick<Conversation, "assigneeId">): boolean {
+export function canAccessConversation(user: Pick<User, "id" | "role" | "canViewAll" | "permissions">, conversation: Pick<Conversation, "assigneeId">): boolean {
   if (hasGlobalLeadAccess(user)) return true;
   return Boolean(conversation.assigneeId && conversation.assigneeId === user.id);
 }
 
-export function canAccessLead(user: Pick<User, "id" | "role" | "permissions">, lead: Pick<Lead, "assigneeId">): boolean {
+export function assertConversationAccess(user: User, conversation: Pick<Conversation, "assigneeId">): void {
+  if (!canAccessConversation(user, conversation)) {
+    throw new Error("ليست لديك صلاحية للوصول إلى هذه المحادثة.");
+  }
+}
+
+export function canAccessLead(user: Pick<User, "id" | "role" | "canViewAll" | "permissions">, lead: Pick<Lead, "assigneeId">): boolean {
   if (hasGlobalLeadAccess(user)) return true;
   return Boolean(lead.assigneeId && lead.assigneeId === user.id);
 }
 
-export function canAccessAppointment(user: Pick<User, "id" | "role" | "permissions">, appointment: Pick<Appointment, "agentId">): boolean {
+export function canAccessAppointment(user: Pick<User, "id" | "role" | "canViewAll" | "permissions">, appointment: Pick<Appointment, "agentId">): boolean {
   if (hasGlobalLeadAccess(user)) return true;
   return appointment.agentId === user.id;
+}
+
+export function assertAppointmentAccess(user: User, appointment: Pick<Appointment, "agentId">): void {
+  if (!canAccessAppointment(user, appointment)) {
+    throw new Error("ليست لديك صلاحية للوصول إلى هذه المعاينة.");
+  }
 }
 
 // Mutating a conversation (replying, approving/rejecting drafts, adding notes, changing AI mode)
@@ -44,6 +62,8 @@ export function canMutateLead(user: Pick<User, "id" | "role">, lead: Pick<Lead, 
   return Boolean(lead.assigneeId && lead.assigneeId === user.id);
 }
 
+// A notification addressed to a user is visible to that user only; unaddressed
+// notifications are admin-visible announcements.
 export function canAccessNotification(user: Pick<User, "id" | "role">, notification: Pick<AppNotification, "userId">): boolean {
   if (notification.userId) return notification.userId === user.id;
   return user.role === "admin";
@@ -80,59 +100,58 @@ export function appendAssignmentHistory<T extends AssignmentRecord>(
 
 // Filters an AppState down to strictly what the authenticated user is allowed to see.
 // This runs on the server before any data is passed to React Server/Client Components or APIs.
-export function scopeAppStateForUser(state: AppState, user: User): AppState {
-  if (user.role === "admin") return state;
+export function scopeState(state: AppState, user: User): AppState {
+  const scoped = structuredClone(state);
+
+  if (user.role === "admin") return scoped;
 
   const globalRead = hasGlobalLeadAccess(user);
-  const conversations = globalRead ? state.conversations : state.conversations.filter((item) => canAccessConversation(user, item));
+
+  const conversations = globalRead ? scoped.conversations : scoped.conversations.filter((item) => canAccessConversation(user, item));
   const conversationIds = new Set(conversations.map((item) => item.id));
 
-  const leads = globalRead ? state.leads : state.leads.filter((item) => canAccessLead(user, item));
-  const leadIds = new Set(leads.map((item) => item.id));
+  const leads = globalRead ? scoped.leads : scoped.leads.filter((item) => canAccessLead(user, item));
 
-  const appointments = globalRead
-    ? state.appointments
-    : state.appointments.filter((item) => canAccessAppointment(user, item) || (item.conversationId ? conversationIds.has(item.conversationId) : false));
-  const appointmentIds = new Set(appointments.map((item) => item.id));
+  const appointments = globalRead ? scoped.appointments : scoped.appointments.filter((item) => canAccessAppointment(user, item));
 
-  const messages = globalRead ? state.messages : state.messages.filter((item) => conversationIds.has(item.conversationId));
-  const drafts = globalRead ? state.drafts : state.drafts.filter((item) => conversationIds.has(item.conversationId));
-  const draftIds = new Set(drafts.map((item) => item.id));
-  const feedback = globalRead ? state.feedback : state.feedback.filter((item) => draftIds.has(item.draftId));
+  scoped.conversations = conversations;
+  scoped.leads = leads;
+  scoped.appointments = appointments;
+
+  scoped.messages = scoped.messages.filter((item) => conversationIds.has(item.conversationId));
+  scoped.drafts = scoped.drafts.filter((item) => conversationIds.has(item.conversationId));
+  const draftIds = new Set(scoped.drafts.map((item) => item.id));
+  scoped.feedback = scoped.feedback.filter((item) => draftIds.has(item.draftId));
 
   const visibleContactIds = new Set<string>();
   conversations.forEach((item) => visibleContactIds.add(item.contactId));
   leads.forEach((item) => visibleContactIds.add(item.contactId));
   appointments.forEach((item) => visibleContactIds.add(item.contactId));
-  const contacts = globalRead ? state.contacts : state.contacts.filter((item) => visibleContactIds.has(item.id));
+  scoped.contacts = scoped.contacts.filter((item) => visibleContactIds.has(item.id));
 
-  const notifications = state.notifications.filter((item) => canAccessNotification(user, item));
+  // Office visits are per-agent records: without global read, only the assigned agent's visits.
+  scoped.officeVisits = globalRead ? scoped.officeVisits : (scoped.officeVisits ?? []).filter((visit) => visit.agentId === user.id);
 
-  const auditLogs = state.auditLogs.filter((log) => {
-    if (log.actorId === user.id) return true;
-    if (conversationIds.has(log.entityId) || leadIds.has(log.entityId) || appointmentIds.has(log.entityId) || draftIds.has(log.entityId)) return true;
-    const convId = typeof log.metadata.conversationId === "string" ? log.metadata.conversationId : "";
-    return Boolean(convId && conversationIds.has(convId));
-  });
+  scoped.notifications = scoped.notifications.filter((item) => canAccessNotification(user, item));
+
+  // Audit logs stay admin-only under the server access policy.
+  scoped.auditLogs = [];
 
   // Hide pending join requests and other members' email addresses from non-admins.
-  const users = state.users
+  scoped.users = scoped.users
     .filter((member) => member.active || member.id === user.id)
     .map((member) => (member.id === user.id ? member : { ...member, email: "" }));
 
-  return {
-    ...state,
-    users,
-    contacts,
-    conversations,
-    messages,
-    leads,
-    drafts,
-    feedback,
-    appointments,
-    notifications,
-    auditLogs,
-    // Keep non-admin calendar connections limited to their own account.
-    calendarConnections: state.calendarConnections.filter((conn) => conn.userId === user.id),
-  };
+  // Import history is manager-and-above only.
+  scoped.imports = user.role === "manager" ? scoped.imports : [];
+
+  // Keep non-admin calendar connections limited to their own account.
+  scoped.calendarConnections = scoped.calendarConnections.filter((conn) => conn.userId === user.id);
+
+  return scoped;
+}
+
+// Backwards-compatible alias for the role-scoped state loader.
+export function scopeAppStateForUser(state: AppState, user: User): AppState {
+  return scopeState(state, user);
 }

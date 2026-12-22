@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { GoogleAuthProvider, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
+import { GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
 import { CheckCircle2, Clock3, Eye, EyeOff, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { firebaseEmailSignUpAction, firebaseGoogleSignUpAction } from "@/server/actions/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
@@ -49,6 +49,7 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [verificationNotice, setVerificationNotice] = useState(false);
 
   function finish(result: ActionResult) {
     if (!result.ok) { setError(result.message); return; }
@@ -60,11 +61,17 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
   }
 
   async function signUpWithGoogle() {
-    setLoading(true); setError(""); setNotice("");
+    setLoading(true); setError(""); setNotice(""); setVerificationNotice(false);
     try {
       const auth = getFirebaseAuth();
       if (!auth) throw new Error("تعذر تهيئة Firebase. حدّث الصفحة وحاول مرة أخرى.");
       const credential = await signInWithPopup(auth, new GoogleAuthProvider());
+      if (!credential.user.emailVerified) {
+        await sendEmailVerification(credential.user);
+        setEmail(credential.user.email ?? "");
+        setVerificationNotice(true);
+        return;
+      }
       const idToken = await credential.user.getIdToken(true);
       finish(await firebaseGoogleSignUpAction(idToken));
     } catch (caught) {
@@ -76,7 +83,7 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
 
   async function signUpWithEmail(event: React.FormEvent) {
     event.preventDefault();
-    setError(""); setNotice("");
+    setError(""); setNotice(""); setVerificationNotice(false);
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     if (trimmedName.length < 2) { setError("اكتب اسمك الكامل (حرفان على الأقل)."); return; }
@@ -87,8 +94,10 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
       const auth = getFirebaseAuth();
       if (!auth) throw new Error("تعذر تهيئة Firebase. حدّث الصفحة وحاول مرة أخرى.");
       let credential;
+      let createdAccount = false;
       try {
         credential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+        createdAccount = true;
       } catch (caught) {
         // If the Firebase account already exists (for example from an earlier attempt), try to
         // sign in with the same credentials and route through the same join-request/resolve flow.
@@ -98,6 +107,11 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
         } catch {
           throw new Error("هذا البريد مسجل بالفعل. سجّل الدخول بكلمة المرور الصحيحة أو استخدم بريدًا آخر.");
         }
+      }
+      if (createdAccount || !credential.user.emailVerified) {
+        await sendEmailVerification(credential.user);
+        setVerificationNotice(true);
+        return;
       }
       const idToken = await credential.user.getIdToken(true);
       finish(await firebaseEmailSignUpAction(idToken, trimmedName));
@@ -129,6 +143,10 @@ export function SignupForm({ firebaseEnabled = false }: { firebaseEnabled?: bool
   return <LocalizedTree><div className="mt-9 space-y-5">
     <p className="text-sm leading-7 text-muted">أنشئ حسابك عبر Google أو بالبريد الإلكتروني وكلمة المرور. سيصل طلبك إلى مدير النظام الذي يوافق عليه ثم تدخل مساحة العمل مباشرة.</p>
     {error && <p className="rounded-md border border-danger-line bg-danger-pale p-3 text-sm text-danger" role="alert">{error}</p>}
+    {verificationNotice && <div className="flex items-start gap-3 rounded-md border border-pale-line bg-pale p-4 text-sm leading-7 text-accent" role="status">
+      <CheckCircle2 size={20} className="mt-1 shrink-0" />
+      <div><p className="font-semibold">تحقق من بريدك الإلكتروني</p><p className="mt-1">أرسلنا رسالة تحقق إلى <span dir="ltr">{email.trim()}</span>. أكمل التحقق ثم أعد المحاولة.</p></div>
+    </div>}
     <Button type="button" size="lg" className="w-full" loading={loading} onClick={signUpWithGoogle}><GoogleIcon />إنشاء حساب باستخدام Google</Button>
     <div className="flex items-center gap-3 py-1 text-xs text-muted"><span className="h-px flex-1 bg-line" />أو<span className="h-px flex-1 bg-line" /></div>
     <form onSubmit={signUpWithEmail} className="space-y-4" noValidate>

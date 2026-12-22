@@ -28,6 +28,17 @@ export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promi
     const channel = store.channels.find((item) => item.provider === event.provider);
     if (channel) { channel.status = "connected"; channel.lastSyncAt = now(); }
     audit(store, { actorId: "system", action: "webhook.message_ingested", entityType: "message", entityId: message.id, metadata: { provider: event.provider, externalEventId: event.eventId } });
+    store.notifications.unshift({
+      id: id("notice"),
+      organizationId: store.organization.id,
+      userId: conversation.assigneeId,
+      title: "رسالة واردة جديدة",
+      detail: `${event.senderName || event.senderId} — ${event.provider}`,
+      kind: "review",
+      href: `/inbox?conversation=${conversation.id}`,
+      read: false,
+      createdAt: now(),
+    });
     return { duplicate: false, conversationId: conversation.id, messageId: message.id, aiMode: conversation.aiMode };
   });
   if (!prepared.duplicate && prepared.messageId && prepared.aiMode === "supervised") await createDraft(prepared.conversationId, prepared.messageId, "system");
@@ -35,8 +46,8 @@ export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promi
 }
 
 export async function markWebhookProcessed(externalEventId: string, error?: string): Promise<void> {
+  void error;
   await transact((store) => {
-    const record = store.secrets.webhookEvents.find((item) => item.externalEventId === externalEventId);
-    if (record) { record.status = error ? "failed" : "processed"; record.error = error; record.processedAt = now(); if (error) record.rawPayload = "[REDACTED_AFTER_FAILURE]"; }
+    store.secrets.webhookEvents = store.secrets.webhookEvents.filter((item) => item.externalEventId !== externalEventId);
   });
 }
