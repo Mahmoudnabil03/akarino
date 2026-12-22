@@ -5,7 +5,8 @@
   "description": "Arabic-first omnichannel real estate sales operations platform",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/patch-opennext-windows.mjs && opennextjs-cloudflare build",
+    "build:next": "next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -16,7 +17,7 @@
     "meta:capi:test": "tsx scripts/send-meta-capi-test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "cf:build": "node scripts/patch-opennext-windows.mjs && opennextjs-cloudflare build",
+    "cf:build": "npm run build",
     "preview": "npm run cf:build && opennextjs-cloudflare preview",
     "deploy": "npm run cf:build && opennextjs-cloudflare deploy",
     "deploy:jobs": "wrangler deploy -c workers/wrangler.jsonc",

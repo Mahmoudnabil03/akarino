@@ -132,6 +132,8 @@ npm run deploy
 
 `npm run deploy` builds with OpenNext and deploys `.open-next/worker.js` plus static assets. On Windows, `scripts/patch-opennext-windows.mjs` adds a copy fallback only when the OS denies symlink creation; it does not change application code or behavior on platforms where symlinks work.
 
+For Workers Builds, use `npm run build` as the build command and `npx wrangler deploy` as the deploy command. The build generates both the Next.js output and the OpenNext Worker bundle. Use `npm run build:next` only when a standalone Next.js build is needed.
+
 After configuration changes, regenerate binding types:
 
 ```bash
