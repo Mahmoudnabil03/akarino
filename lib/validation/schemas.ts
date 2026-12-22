@@ -25,6 +25,18 @@ export const listingInputSchema = z.object({
   images: z.array(z.string().url().max(2048)).max(20).default([]),
 });
 
+export const messageAnalysisSchema = z.object({
+  suggested_stage: z.enum(["new", "qualifying", "qualified", "viewing", "won", "lost"]).nullable(),
+  evidence: z.string().max(600),
+  confidence: z.number().min(0).max(1),
+  appointment: z.object({
+    requested: z.boolean(), start_iso: z.string().nullable(), confirmed: z.boolean(),
+    kind: z.enum(["office", "viewing"]).nullable(), confirmation_quote: z.string(), time_quote: z.string(),
+  }),
+});
+
+export type MessageAnalysis = z.infer<typeof messageAnalysisSchema>;
+
 export const agentOutputSchema = z.object({
   language: z.literal("ar-EG"),
   intent: z.enum(["PROPERTY_SEARCH", "PRICE_QUESTION", "PRICE_NEGOTIATION", "GENERAL_QUESTION", "INITIAL_QUALIFICATION", "APPOINTMENT", "HUMAN_REQUEST", "CONTRACT_OR_PAYMENT", "COMPLAINT", "NO_MATCH"]),
@@ -39,6 +51,10 @@ export const agentOutputSchema = z.object({
   confidence: z.number().min(0).max(1),
   requires_human: z.boolean(),
   reason_codes: z.array(z.enum(["PRICE_NEGOTIATION", "LOW_CONFIDENCE", "CUSTOMER_REQUESTED_HUMAN", "APPOINTMENT_CONFIRMATION", "PUBLIC_COMMENT_PRIVACY", "CONTRACT_OR_PAYMENT", "INVENTORY_UNCERTAINTY"])),
+  // Optional structured analysis produced in the same model call as the reply. A missing or
+  // malformed analysis must never discard a valid reply; automation treats it as unavailable
+  // (skipped/failed) and the standalone analyzer can retry it later.
+  analysis: messageAnalysisSchema.optional().catch(undefined),
 });
 
 export type AgentOutput = z.infer<typeof agentOutputSchema>;

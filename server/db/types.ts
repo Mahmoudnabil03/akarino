@@ -134,6 +134,14 @@ export interface Conversation {
   createdAt: string;
 }
 
+export type MessageProcessingStatus = "pending" | "completed" | "failed" | "skipped";
+
+export interface MessageProcessing {
+  status: MessageProcessingStatus;
+  reason?: string;
+  updatedAt: string;
+}
+
 export interface Message {
   id: string;
   organizationId: string;
@@ -145,6 +153,7 @@ export interface Message {
   authorId?: string;
   delivery: "received" | "pending" | "sent" | "failed" | "uncertain";
   providerResponse?: string;
+  processing?: MessageProcessing;
   createdAt: string;
 }
 
@@ -213,13 +222,22 @@ export interface ReplyDraft {
   reviewerId?: string;
   reviewedAt?: string;
   failureReason?: string;
+  // Structured analysis persisted for automation. Initial drafts receive it from the same
+  // model call that wrote the reply; retries backfill it through the standalone analyzer.
+  analysis?: import("@/lib/validation/schemas").MessageAnalysis;
   automation?: {
     stage?: Lead["qualification"];
-    stageDecision: "none" | "suggest" | "applied";
+    stageDecision: "none" | "suggest" | "applied" | "undone" | "rejected";
+    previousStage?: Lead["qualification"];
+    stageChangedAt?: string;
+    stageResolvedBy?: string;
     evidence: string;
     confidence: number;
     knowledgeIds: string[];
-    appointment: { status: "none" | "draft" | "booked" | "unassigned" | "conflict"; kind?: "office" | "viewing"; start?: string; visitId?: string; appointmentId?: string };
+    appointment: {
+      status: "none" | "draft" | "booked" | "unassigned" | "conflict" | "undone";
+      kind?: "office" | "viewing"; start?: string; visitId?: string; appointmentId?: string; undoneAt?: string;
+    };
   };
   createdAt: string;
 }

@@ -1,6 +1,6 @@
 ﻿import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { AppointmentStatus, DraftStatus, ListingStatus, Provider } from "@/server/db/types";
+import type { AppointmentStatus, DraftStatus, ListingStatus, MessageProcessing, Provider } from "@/server/db/types";
 import type { Language } from "@/lib/i18n/types";
 
 export function cn(...inputs: ClassValue[]): string {
@@ -112,6 +112,21 @@ export const reasonLabels: Record<string, string> = {
   APPOINTMENT_CONFIRMATION: "تأكيد معاينة", PUBLIC_COMMENT_PRIVACY: "خصوصية تعليق عام", CONTRACT_OR_PAYMENT: "تعاقد أو دفع",
   INVENTORY_UNCERTAINTY: "عدم يقين من المخزون",
 };
+
+export function messageProcessingLabel(processing: MessageProcessing): string {
+  if (processing.status === "pending") return "قيد التحليل";
+  if (processing.status === "completed") return "تم تحليل الرسالة";
+  if (processing.status === "failed") return "فشل تحليل الرسالة";
+  if (processing.reason === "stale_message") return "لم تُحلَّل — رسالة قديمة";
+  return "لم يُشغَّل التحليل — النموذج غير متاح";
+}
+
+export function messageProcessingTone(processing: MessageProcessing): "amber" | "green" | "red" | "neutral" {
+  if (processing.status === "pending") return "amber";
+  if (processing.status === "completed") return "green";
+  if (processing.status === "failed") return "red";
+  return "neutral";
+}
 
 export function safeJson<T>(value: string): T | null {
   try { return JSON.parse(value) as T; } catch { return null; }

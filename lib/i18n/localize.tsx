@@ -4,11 +4,28 @@ import type { Language } from "./types";
 
 const localizedProps = new Set(["title", "description", "label", "placeholder", "aria-label", "alt", "subject", "heading"]);
 
+// True for anything React accepts as a child; plain objects (store records, plugin
+// registries) are data, not children.
+function isReactNodeLike(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  const type = typeof value;
+  if (type === "string" || type === "number" || type === "boolean") return true;
+  if (Array.isArray(value)) return value.every(isReactNodeLike);
+  return isValidElement(value);
+}
+
 export function localizeReactNode(node: ReactNode, language: Language): ReactNode {
   if (language === "ar") return node;
   if (typeof node === "string") return translateText(node, language);
   if (typeof node === "number" || node === null || node === undefined || typeof node === "boolean") return node;
-  if (Array.isArray(node)) return Children.map(node, (child) => localizeReactNode(child, language));
+  if (Array.isArray(node)) {
+    // Children.map keeps key bookkeeping correct for real children arrays. Props arrays
+    // can carry plain data objects (agents, leads, plugin registries, …) that React 19's
+    // Children.map rejects with "Objects are not valid as a React child", so those pass
+    // through a plain map; non-element items fall through unchanged below.
+    if (node.every(isReactNodeLike)) return Children.map(node, (child) => localizeReactNode(child, language));
+    return node.map((child) => localizeReactNode(child, language));
+  }
   if (!isValidElement(node)) return node;
   const element = node as ReactElement<Record<string, unknown>>;
   if (element.props && typeof element.props === "object" && "data-no-translate" in element.props && element.props["data-no-translate"]) return node;

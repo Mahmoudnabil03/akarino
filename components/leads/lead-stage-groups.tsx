@@ -29,7 +29,7 @@ export function LeadStageGroups({ leads, state, asOf, stage, onSelect }: {
               <p className="text-xs text-muted">{agent ? <span data-no-translate>{agent.name}</span> : "غير مسند"}</p>
             </div></div>
             <div className="mt-3 space-y-2 text-xs text-muted">
-              <p className="flex items-start gap-2"><Clock3 size={14} className="flex-none" /><span>آخر نشاط · {lastActivity ? formatter.format(new Date(lastActivity)) : "غير متاح"}</span></p>
+              <p className="flex items-start gap-2"><Clock3 size={14} className="flex-none" /><span>{`آخر نشاط · ${lastActivity ? formatter.format(new Date(lastActivity)) : "غير متاح"}`}</span></p>
               <p className="flex items-start gap-2"><CalendarDays size={14} className="flex-none" /><span>{nextAppointment
                 ? <>{nextKind === "office" ? "زيارة المكتب" : "المعاينة القادمة"} · {formatter.format(new Date(nextAppointment))}</>
                 : "لا يوجد موعد قادم"}</span></p>

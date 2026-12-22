@@ -10,6 +10,7 @@ import { assignLeadAction } from "@/server/actions/leads";
 import { assignConversationAction } from "@/server/actions/conversations";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LocalizedTree } from "@/components/i18n/localized-tree";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { formatDate, formatTime, relativeTime } from "@/lib/utils";
@@ -21,22 +22,22 @@ export function AssignmentSummary({ record, users }: { record: AssignableRecord;
   const status = assignmentStatus(record);
   const agent = users.find((item) => item.id === record.assigneeId);
   const assigner = users.find((item) => item.id === record.assignedBy);
-  return <div className="space-y-1.5 text-xs text-ink-soft">
+  return <LocalizedTree><div className="space-y-1.5 text-xs text-ink-soft">
     <div className="flex flex-wrap items-center gap-2">
       <Badge tone={status === "assigned" ? "green" : "amber"}>{status === "assigned" ? "مسند" : "بانتظار الإسناد"}</Badge>
       {status === "unassigned" && <span className="text-amber">لم يُسند بعد — في قائمة المدير حتى يتم الإسناد.</span>}
     </div>
-    {status === "assigned" && <p>المسؤول: <span className="font-semibold">{agent?.name || "غير معروف"}</span></p>}
-    {record.assignedAt && <p>تاريخ الإسناد: {formatDate(record.assignedAt)} · {formatTime(record.assignedAt)} <span className="text-faint">({relativeTime(record.assignedAt)})</span></p>}
-    {assigner && <p>أسنده: {assigner.name}</p>}
-  </div>;
+    {status === "assigned" && <p>{`المسؤول: ${agent?.name || "غير معروف"}`}</p>}
+    {record.assignedAt && <p>{`تاريخ الإسناد: ${formatDate(record.assignedAt)} · ${formatTime(record.assignedAt)}`} <span className="text-faint">{`(${relativeTime(record.assignedAt)})`}</span></p>}
+    {assigner && <p>{`أسنده: ${assigner.name}`}</p>}
+  </div></LocalizedTree>;
 }
 
 // Assignment history kept on the record itself (bounded, newest last).
 export function AssignmentHistory({ history, users }: { history?: AssignmentHistoryEntry[]; users: User[] }) {
   if (!history?.length) return null;
   const entries = [...history].reverse().slice(0, 10);
-  return <div>
+  return <LocalizedTree><div>
     <h4 className="mb-2 text-xs font-semibold text-muted">تاريخ الإسناد</h4>
     <div className="space-y-2">{entries.map((entry, index) => {
       const actor = users.find((item) => item.id === entry.assignedBy);
@@ -44,10 +45,10 @@ export function AssignmentHistory({ history, users }: { history?: AssignmentHist
       const from = users.find((item) => item.id === entry.fromAssigneeId);
       return <div key={`${entry.assignedAt}-${index}`} className="border-s-2 border-line ps-3 text-xs">
         <p className="font-semibold">{to ? `إسناد إلى ${to.name}` : from ? `إلغاء إسناد — كان إلى ${from.name}` : "إلغاء إسناد"}</p>
-        <p className="mt-0.5 text-muted">بواسطة {actor?.name || "النظام"} · {relativeTime(entry.assignedAt)}</p>
+        <p className="mt-0.5 text-muted">{`بواسطة ${actor?.name || "النظام"} · ${relativeTime(entry.assignedAt)}`}</p>
       </div>;
     })}</div>
-  </div>;
+  </div></LocalizedTree>;
 }
 
 // Admin-only "Assign Agent" control for lead and chat detail views:
@@ -82,7 +83,7 @@ export function AssignAgentControl({ recordType, recordId, isAssigned, recordLab
     if (result.ok) router.refresh();
   }
 
-  return <>
+  return <LocalizedTree>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <Button variant="secondary" size="sm"><UserPlus size={14} />{isAssigned ? "إعادة الإسناد" : "إسناد مسؤول"}</Button>
@@ -106,5 +107,5 @@ export function AssignAgentControl({ recordType, recordId, isAssigned, recordLab
       footer={<><Button variant="secondary" onClick={() => setUnassignOpen(false)} disabled={busy}>رجوع</Button><Button variant="danger" onClick={() => void confirmUnassign()} loading={busy}>تأكيد الإلغاء</Button></>}>
       <p className="text-sm leading-6 text-ink-soft">لن يظهر {recordLabel} لدى مسؤول المبيعات المسند حاليًا حتى يُسند من جديد.</p>
     </Modal>
-  </>;
+  </LocalizedTree>;
 }

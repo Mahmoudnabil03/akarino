@@ -21,7 +21,7 @@ export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promi
       conversation.externalAccountId = event.externalAccountId;
     }
     store.drafts.filter((draft) => draft.conversationId === conversation!.id && draft.status === "pending").forEach((draft) => { draft.status = "stale"; });
-    const message = { id: id("msg"), organizationId: store.organization.id, conversationId: conversation.id, externalId: event.externalMessageId, direction: "incoming" as const, kind: "text" as const, text: event.text, delivery: "received" as const, createdAt: event.sentAt };
+    const message = { id: id("msg"), organizationId: store.organization.id, conversationId: conversation.id, externalId: event.externalMessageId, direction: "incoming" as const, kind: "text" as const, text: event.text, delivery: "received" as const, processing: conversation.aiMode === "supervised" ? { status: "pending" as const, updatedAt: now() } : undefined, createdAt: event.sentAt };
     store.messages.push(message);
     conversation.version += 1; conversation.unread += 1; conversation.lastMessageAt = event.sentAt; conversation.status = "open";
     if (!store.leads.some((lead) => lead.conversationId === conversation!.id)) store.leads.unshift({ id: id("lead"), organizationId: store.organization.id, contactId: contact.id, conversationId: conversation.id, currency: "EGP", preferredAreas: [], qualification: "new", source: event.provider, updatedAt: now() });

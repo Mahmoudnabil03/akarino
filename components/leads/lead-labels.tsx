@@ -42,7 +42,7 @@ export function LeadLabels({ lead, messages, version, compact = false }: { lead:
         const suggestion = suggestions.find(item => item.label === label);
         return <div key={label} className="rounded border border-line p-3">
           <div className="flex flex-wrap items-center gap-2"><Badge tone={decisions[label] === "confirmed" ? "green" : "neutral"}>{leadLabelNames[label]}</Badge><span className="text-xs text-muted">{decisions[label] === "confirmed" ? "مؤكدة" : "مقترحة"}</span></div>
-          {suggestion && <p className="mt-2 text-xs text-muted">{suggestion.reasonEn ? <span data-no-translate>{language === "en" ? suggestion.reasonEn : suggestion.reason}</span> : suggestion.reason} · ثقة {Math.round(suggestion.confidence * 100)}٪</p>}
+          {suggestion && <p className="mt-2 text-xs text-muted">{suggestion.reasonEn ? <span data-no-translate>{language === "en" ? suggestion.reasonEn : suggestion.reason}</span> : suggestion.reason}{` · ثقة ${Math.round(suggestion.confidence * 100)}٪`}</p>}
           <div className="mt-2 flex flex-wrap gap-3 text-xs">{decisions[label] === "confirmed" ? <button disabled={busy} className="link" onClick={() => void decide(label, null)}>إلغاء التأكيد</button> : <><button disabled={busy} className="link" onClick={() => void decide(label, "confirmed")}>تأكيد</button><button disabled={busy} className="link" onClick={() => void decide(label, "dismissed")}>استبعاد</button></>}</div>
         </div>;
       })}</div>

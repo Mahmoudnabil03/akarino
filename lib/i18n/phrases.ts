@@ -169,4 +169,6 @@ export const phrases: Record<string, string> = {
   "سعر": "Price", "الأسعار": "Prices", "الأقل": "Lowest", "الأعلى": "Highest", "آخرها": "Lowest is",
   "توفّر": "Availability", "التوفر": "Availability", "حالة الوحدة": "Unit status", "تحديث المخزون": "Update inventory",
   "النسخة النشطة": "Active version", "أحمد": "Ahmed", "مقدم": "Down payment",
+  "بدأت": "started", "بواسطة": "by", "التوقيت": "Time zone", "ساعات العمل": "Business hours",
+  "المحادثة": "conversation",
 };

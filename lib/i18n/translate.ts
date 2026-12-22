@@ -55,6 +55,30 @@ function dynamicEnglish(value: string): string {
   let text = value.trim();
   if (!text) return value;
 
+  // Organization settings description carries the organization name in the middle, so the
+  // exact dictionary cannot match it; swap the frame around the name.
+  text = text.replace(
+    /^إدارة\s+(.+?)\s+والفريق والاتصالات والخصوصية\.\s*التغييرات الحساسة موثقة في سجل التدقيق\.?$/,
+    (_match, organization: string) => `Managing ${organization === "عقارينو" ? "Akarino" : organization} and team, integrations, and privacy. Sensitive changes are documented in the audit log.`,
+  );
+
+  // Exact dictionary hits for " · "-separated segments and "label: value" prefixes, so
+  // composed strings ("آخر نشاط · 5 min ago") use the same mapping as the standalone label.
+  if (arabicPresent.test(text)) {
+    text = text.split(/(\s+·\s+)/).map((segment) => {
+      if (/^\s+·\s+$/.test(segment)) return segment;
+      const exact = lookup(segment) ?? lookup(segment.trim());
+      if (exact !== undefined) return exact;
+      const colon = segment.match(/^([^:]+):(\s+)([\s\S]*)$/);
+      if (colon) {
+        const label = lookup(colon[1]) ?? lookup(colon[1].trim());
+        if (label !== undefined) return `${label}:${colon[2]}${colon[3]}`;
+      }
+      return segment;
+    }).join("");
+    text = text.replace(/·\s*نافذة الرد حتى/g, "· Reply window until");
+  }
+
   // Whole-string numeric patterns. "$1" preserves the captured number.
   const exactDynamic: Array<[RegExp, string]> = [
     [/^منذ\s+([0-9٠-٩۰-۹]+)\s*د(?:قيقة)?$/i, "$1 min ago"],
@@ -69,7 +93,7 @@ function dynamicEnglish(value: string): string {
     [/^([0-9٠-٩۰-۹,٬]+)\s*مسودات?$/i, "$1 drafts"],
     [/^([0-9٠-٩۰-۹,٬]+)\s*مسودة$/i, "$1 draft"],
     [/^([0-9٠-٩۰-۹,٬]+)\s*نتائج?$/i, "$1 results"],
-    [/^([0-9٠-٩۰-۹,٬]+)\s*نتيجة$/i, "$1 result"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*نتيجة$/i, "$1 results"],
     [/^([0-9٠-٩۰-۹,٬]+)\s*عملاء?$/i, "$1 leads"],
     [/^([0-9٠-٩۰-۹,٬]+)\s*وحدات?$/i, "$1 listings"],
     [/^([0-9٠-٩۰-۹,٬]+)\s*وحدة$/i, "$1 listing"],
@@ -84,6 +108,16 @@ function dynamicEnglish(value: string): string {
     [/^([0-9٠-٩۰-۹,٬]+)\s*حمام(?:ات)?$/i, "$1 baths"],
     [/^ثقة\s*([0-9٠-٩۰-۹]+)\s*%$/i, "$1% confidence"],
     [/^ثقة\s*([0-9٠-٩۰-۹]+)\s*٪$/i, "$1% confidence"],
+    [/^التالية\s+(.+)$/i, "Next $1"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*مفعّلة$/i, "$1 active"],
+    [/^آخر تقييم\s+(.+)$/i, "Last evaluation $1"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*دروس مقترحة$/i, "$1 proposed lessons"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*تشغيلات موثقة$/i, "$1 recorded runs"],
+    [/^غير مسند\s*\(([0-9٠-٩۰-۹,٬]+)\)$/i, "Unassigned ($1)"],
+    [/^بداية المحادثة\s*·\s*(.+)$/i, "Conversation started · $1"],
+    [/^إسناد\s+(.+?)\s+إلى\s+(.+)$/i, "Assign $1 to $2"],
+    [/^إسناد إلى\s+(.+)$/i, "Assigned to $1"],
+    [/^إلغاء إسناد — كان إلى\s+(.+)$/i, "Unassigned — was assigned to $1"],
   ];
   for (const [pattern, replacement] of exactDynamic) {
     if (pattern.test(text)) return latinDigits(text.replace(pattern, replacement));
@@ -121,11 +155,15 @@ function dynamicEnglish(value: string): string {
   text = text.replace(/([0-9٠-٩۰-۹,٬]+)\s+حمام(?:ات)?/g, (_m, n) => latinDigits(n) + " baths");
 
   text = latinDigits(text);
-  text = text.replace(/\s+،/g, ",").replace(/،/g, ",").replace(/؛/g, ";");
+  text = text.replace(/\s+،/g, ",").replace(/،/g, ",").replace(/؛/g, ";").replace(/؟/g, "?");
   // Fallback: translate any remaining Arabic via the word-boundary phrase dictionary so the
   // English UI is not left with stray Arabic words. Only runs when Arabic would remain.
   if (arabicPresent.test(text)) text = applyPhrases(text).replace(/\s{2,}/g, " ").trim();
   return text;
+}
+
+function lookup(core: string): string | undefined {
+  return productEnglish[core] ?? english[core] ?? english[core.trim()];
 }
 
 export function translateText(value: string, language: Language): string {
@@ -134,7 +172,16 @@ export function translateText(value: string, language: Language): string {
   if (!match) return value;
   const [, leading, core, trailing] = match;
   if (!core.trim()) return value;
-  const mapped = productEnglish[core] ?? english[core] ?? english[core.trim()];
-  const translated = mapped ?? dynamicEnglish(core);
+  let translated = lookup(core);
+  if (translated === undefined) {
+    // Count-prefixed phrases ("3 مسودات تنتظر…") reuse the exact mapping of the phrase
+    // without the count, so dynamic counters keep the full English sentence.
+    const counted = core.match(/^([0-9٠-٩۰-۹,٬]+)\s+(.+)$/);
+    if (counted) {
+      const rest = lookup(counted[2]);
+      if (rest !== undefined) translated = `${latinDigits(counted[1])} ${rest}`;
+    }
+  }
+  if (translated === undefined) translated = dynamicEnglish(core);
   return leading + translated + trailing;
 }

@@ -5,6 +5,8 @@ import { simulatorInputSchema } from "@/lib/validation/schemas";
 import { redactPersonalData } from "@/lib/security/redact";
 import { decryptToken } from "@/lib/encryption/token";
 import { createDraft } from "@/server/conversations/drafts";
+import { retryMessageAutomation } from "@/server/conversations/automation";
+import { synchronizeGoogleAppointment } from "@/server/calendar/google";
 import { providerCapability, replyWindowState } from "@/server/ai/guardrails/policies";
 import { requireUser } from "@/server/auth/session";
 import { ASSIGN_DENIED_MESSAGE, appendAssignmentHistory, assertConversationAccess, canAssignRecords } from "@/server/auth/access";
@@ -37,7 +39,7 @@ export async function simulateIncomingAction(input: { conversationId?: string; n
       const externalId = id("sim-event");
       if (store.messages.some((item) => item.externalId === externalId)) throw new Error("تمت معالجة هذا الحدث بالفعل.");
       store.drafts.filter((item) => item.conversationId === conversation!.id && item.status === "pending").forEach((item) => { item.status = "stale"; });
-      const message = { id: id("msg"), organizationId: store.organization.id, conversationId: conversation.id, externalId, direction: "incoming" as const, kind: "text" as const, text: values.text, delivery: "received" as const, createdAt: now() };
+      const message = { id: id("msg"), organizationId: store.organization.id, conversationId: conversation.id, externalId, direction: "incoming" as const, kind: "text" as const, text: values.text, delivery: "received" as const, processing: conversation.aiMode === "supervised" ? { status: "pending" as const, updatedAt: now() } : undefined, createdAt: now() };
       store.messages.push(message);
       conversation.version += 1;
       conversation.unread += 1;
@@ -81,6 +83,144 @@ export async function regenerateDraftAction(conversationId: string): Promise<Act
     const draftId = await createDraft(conversationId, latest.id, user.id);
     refresh();
     return actionOk("تم توليد مسودة جديدة من أحدث سياق.", draftId);
+  } catch (error) { return actionError(error); }
+}
+
+export async function retryMessageAnalysisAction(draftId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const store = await readStore();
+    const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
+    const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
+    assertConversationAccess(user, conversation);
+    if (draft.automation) return actionOk("تم تحليل الرسالة بالفعل.");
+    const result = await retryMessageAutomation(draftId);
+    refresh();
+    if (result.outcome === "completed") return actionOk("تمت إعادة تحليل الرسالة وتنفيذ الإجراءات المستحقة.");
+    if (result.reason === "stale_message") return actionOk("الرسالة قديمة؛ وصل سياق أحدث ولن يُعاد تحليلها.");
+    if (result.outcome === "failed") return { ok: false, message: "فشل تحليل الرسالة. حاول مرة أخرى." };
+    if (result.outcome === "skipped") return { ok: false, message: "نموذج الذكاء الاصطناعي غير مهيأ في هذه البيئة؛ لم يُشغَّل التحليل." };
+    return actionOk("لم تُحدَّث نتيجة تحليل الرسالة.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function acceptStageSuggestionAction(draftId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    await transact((store) => {
+      const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
+      const automation = requireRecord(draft.automation, "نتيجة أتمتة الرسالة");
+      if (automation.stageDecision !== "suggest" || !automation.stage) throw new Error("لا يوجد اقتراح مرحلة نشط لهذه المسودة.");
+      const lead = requireRecord(store.leads.find((item) => item.conversationId === draft.conversationId), "العميل المحتمل");
+      if (automation.previousStage && lead.qualification !== automation.previousStage) throw new Error("تغيرت مرحلة العميل بعد الاقتراح؛ راجع العميل قبل التطبيق.");
+      const old = lead.qualification;
+      lead.qualification = automation.stage;
+      lead.updatedAt = now();
+      automation.stageDecision = "applied";
+      automation.stageChangedAt = now();
+      automation.stageResolvedBy = user.id;
+      audit(store, { actorId: user.id, action: "ai.stage_changed", entityType: "lead", entityId: lead.id,
+        metadata: { old, new: lead.qualification, sourceMessageId: draft.sourceMessageId, confidence: automation.confidence, acceptedBy: user.id } });
+    });
+    refresh();
+    return actionOk("تم تطبيق المرحلة المقترحة.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function rejectStageSuggestionAction(draftId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    await transact((store) => {
+      const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
+      const automation = requireRecord(draft.automation, "نتيجة أتمتة الرسالة");
+      if (automation.stageDecision !== "suggest") throw new Error("لا يوجد اقتراح مرحلة نشط لهذه المسودة.");
+      automation.stageDecision = "rejected";
+      automation.stageResolvedBy = user.id;
+      const lead = store.leads.find((item) => item.conversationId === draft.conversationId);
+      audit(store, { actorId: user.id, action: "ai.stage_suggestion_rejected", entityType: "lead", entityId: lead?.id || draft.conversationId,
+        metadata: { sourceMessageId: draft.sourceMessageId, proposedStage: automation.stage } });
+    });
+    refresh();
+    return actionOk("تم رفض اقتراح المرحلة.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function undoAutomaticStageAction(draftId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    await transact((store) => {
+      const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
+      const automation = requireRecord(draft.automation, "نتيجة أتمتة الرسالة");
+      if (automation.stageDecision !== "applied" || !automation.stage || !automation.previousStage) throw new Error("لا يوجد تحديث تلقائي للمرحلة يمكن التراجع عنه.");
+      const lead = requireRecord(store.leads.find((item) => item.conversationId === draft.conversationId), "العميل المحتمل");
+      const changedAt = automation.stageChangedAt;
+      const laterHumanEdit = Boolean(changedAt) && store.auditLogs.some((item) =>
+        item.entityType === "lead" && item.entityId === lead.id && item.action === "lead.updated" && item.createdAt > changedAt!);
+      if (lead.qualification !== automation.stage || laterHumanEdit) throw new Error("تغيرت مرحلة العميل بعد التحديث التلقائي؛ لم يُنفَّذ التراجع للحفاظ على التعديلات اللاحقة.");
+      lead.qualification = automation.previousStage;
+      lead.updatedAt = now();
+      automation.stageDecision = "undone";
+      automation.stageResolvedBy = user.id;
+      audit(store, { actorId: user.id, action: "ai.stage_undone", entityType: "lead", entityId: lead.id,
+        metadata: { from: automation.stage, to: automation.previousStage, sourceMessageId: draft.sourceMessageId } });
+    });
+    refresh();
+    return actionOk("تم التراجع عن تحديث المرحلة التلقائي.");
+  } catch (error) { return actionError(error); }
+}
+
+export async function undoAutomaticBookingAction(draftId: string): Promise<ActionResult> {
+  let appointmentToSync: string | undefined;
+  try {
+    const user = await requireUser();
+    await transact((store) => {
+      const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
+      const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
+      assertConversationAccess(user, conversation);
+      const automation = requireRecord(draft.automation, "نتيجة أتمتة الرسالة");
+      const appointment = automation.appointment;
+      if (appointment.status !== "booked" || !appointment.start) throw new Error("لا يوجد حجز تلقائي يمكن التراجع عنه.");
+      if (appointment.kind === "office" && appointment.visitId) {
+        const visit = requireRecord(store.officeVisits?.find((item) => item.id === appointment.visitId), "زيارة المكتب");
+        const laterHumanEdit = store.auditLogs.some((item) => item.entityType === "office_visit" && item.entityId === visit.id
+          && ["office_visit.saved", "office_visit.completed", "office_visit.cancelled"].includes(item.action));
+        if (visit.status !== "confirmed" || visit.start !== appointment.start || visit.updatedAt !== visit.createdAt || laterHumanEdit) {
+          throw new Error("تغير الحجز بعد إنشائه التلقائي؛ لم يُنفَّذ التراجع للحفاظ على التعديلات اللاحقة.");
+        }
+        visit.status = "cancelled";
+        visit.updatedAt = now();
+        automation.appointment = { ...appointment, status: "undone", undoneAt: now() };
+        audit(store, { actorId: user.id, action: "ai.office_booking_undone", entityType: "office_visit", entityId: visit.id,
+          metadata: { sourceMessageId: draft.sourceMessageId, start: appointment.start } });
+      } else if (appointment.kind === "viewing" && appointment.appointmentId) {
+        const record = requireRecord(store.appointments.find((item) => item.id === appointment.appointmentId), "المعاينة");
+        const laterHumanEdit = store.auditLogs.some((item) => item.entityType === "appointment" && item.entityId === record.id
+          && ["appointment.rescheduled", "appointment.confirmed", "appointment.completed", "appointment.cancelled"].includes(item.action));
+        if (record.status !== "confirmed" || record.start !== appointment.start || laterHumanEdit) {
+          throw new Error("تغير الحجز بعد إنشائه التلقائي؛ لم يُنفَّذ التراجع للحفاظ على التعديلات اللاحقة.");
+        }
+        record.status = "cancelled";
+        record.syncStatus = "pending";
+        record.updatedAt = now();
+        automation.appointment = { ...appointment, status: "undone", undoneAt: now() };
+        audit(store, { actorId: user.id, action: "ai.viewing_booking_undone", entityType: "appointment", entityId: record.id,
+          metadata: { sourceMessageId: draft.sourceMessageId, start: appointment.start } });
+        if (record.googleEventId) appointmentToSync = record.id;
+      } else {
+        throw new Error("لا يوجد حجز تلقائي يمكن التراجع عنه.");
+      }
+    });
+    if (appointmentToSync) {
+      try { await synchronizeGoogleAppointment(appointmentToSync); } catch { /* Local cancellation is kept even if Google cleanup fails. */ }
+    }
+    refresh();
+    return actionOk("تم التراجع عن الحجز التلقائي وإلغاء الموعد.");
   } catch (error) { return actionError(error); }
 }
 

@@ -1,5 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSeedState } from "@/server/db/seed";
+
+// Isolate store resets from the developer's data/local-store.json. local-store.ts reads
+// LOCAL_DATA_FILE at import time and this suite dynamically imports the repository after
+// resetModules(), so setting it at module scope (before any import executes) is sufficient.
+const isolatedStore = path.join(os.tmpdir(), `akarino-lead-distribution-${process.pid}.json`);
+process.env.LOCAL_DATA_FILE = isolatedStore;
+
+afterAll(() => {
+  try { rmSync(isolatedStore, { force: true }); } catch { /* best effort */ }
+});
 
 const mocks = vi.hoisted(() => ({ requireUser: vi.fn() }));
 

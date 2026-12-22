@@ -26,6 +26,11 @@ async function withTimeout<T>(operation: Promise<T>, milliseconds: number): Prom
   }
 }
 
+/** Whether a Workers AI binding is available in this runtime. */
+export function modelRuntimeAvailable(): boolean {
+  return getRuntime() !== null;
+}
+
 /** Request a bounded, validated result. Null means the caller must take no AI action. */
 export async function runStructuredModel<T>(options: {
   schema: z.ZodType<T>;
