@@ -5,6 +5,7 @@ import { normalizeMetaPayload } from "@/server/channels/meta/normalize";
 import { ingestNormalizedIncoming, markWebhookProcessed } from "@/server/conversations/ingest";
 import { id, now, transact } from "@/server/db/repository";
 import { enqueueWebhookMessages } from "@/server/integrations/webhook-queue";
+import { leadgenWebhookEventId, normalizeMetaLeadgen, processMetaLeadgenEvents } from "@/server/meta/leadgen";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -29,7 +30,14 @@ export async function POST(request: NextRequest) {
   if (!verifyMetaSignature(raw, request.headers.get("x-hub-signature-256"), metaAppSecretFor(platform))) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   if (parseError) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   const events = normalizeMetaPayload(payload);
-  const eventIds = events.length ? events.map((event) => event.eventId) : [`meta-${Buffer.from(raw).toString("base64").slice(0, 80)}`];
+  // Instant Form submissions arrive as page "leadgen" changes; dedupe them by leadgen id so a
+  // redelivered webhook never creates a duplicate lead.
+  const leadgenEvents = normalizeMetaLeadgen(payload);
+  const eventIds = events.length
+    ? events.map((event) => event.eventId)
+    : leadgenEvents.length
+      ? leadgenEvents.map((event) => leadgenWebhookEventId(event.leadgenId))
+      : [`meta-${Buffer.from(raw).toString("base64").slice(0, 80)}`];
   const accepted = await transact((store) => {
     const recordIds: string[] = [];
     const freshEventIds: string[] = [];
@@ -50,6 +58,11 @@ export async function POST(request: NextRequest) {
       for (const event of events) {
         try { await ingestNormalizedIncoming(event); await markWebhookProcessed(event.eventId); }
         catch (error) { await markWebhookProcessed(event.eventId, error instanceof Error ? error.message : "Processing failed"); }
+      }
+      for (const event of leadgenEvents) {
+        const eventId = leadgenWebhookEventId(event.leadgenId);
+        try { await processMetaLeadgenEvents([event]); await markWebhookProcessed(eventId); }
+        catch (error) { await markWebhookProcessed(eventId, error instanceof Error ? error.message : "Processing failed"); }
       }
     });
   }
