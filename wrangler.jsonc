@@ -17,7 +17,9 @@
     "META_LOGIN_CONFIG_ID": "1599947331939645",
     "META_DATASET_ID": "1134165906136665",
     "META_CAPI_API_VERSION": "v27.0",
-    "META_CAPI_LEAD_EVENT_SOURCE": "Akarino"
+    "META_CAPI_LEAD_EVENT_SOURCE": "Akarino",
+    "GOOGLE_OAUTH_REDIRECT_URI": "https://akarino.mahmoudnabil03.workers.dev/api/oauth/google/callback",
+    "GOOGLE_CALENDAR_ID": "primary"
   },
   "workers_dev": true,
   "preview_urls": false,
