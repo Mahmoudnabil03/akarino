@@ -36,7 +36,7 @@ export function InternalNotes({ conversationId, messages, users }: { conversatio
       <p role="status" className={status === "error" ? "text-xs text-danger" : "text-xs text-muted"}>{status === "saved" ? "حُفظت الملاحظة." : status === "error" ? "تعذر حفظ الملاحظة. حاول مرة أخرى." : ""}</p>
     </form>
     <div className="mt-3 space-y-2">{notes.map(note => <article key={note.id} className="rounded border border-amber-line bg-amber-pale p-3">
-      <p className="whitespace-pre-wrap break-words text-sm" dir="auto" data-no-translate>{note.text}</p>
+      <p className="whitespace-pre-wrap break-words text-sm" dir="auto" data-translate-exact>{note.text}</p>
       <p className="mt-2 text-xs text-amber-ink">{users.find(user => user.id === note.authorId)?.name || "النظام"} · <time dateTime={note.createdAt}>{date.format(new Date(note.createdAt))}</time></p>
     </article>)}
     {!notes.length && <p className="text-xs text-muted">لا توجد ملاحظات بعد.</p>}</div>

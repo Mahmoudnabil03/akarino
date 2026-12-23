@@ -118,6 +118,10 @@ function dynamicEnglish(value: string): string {
     [/^إسناد\s+(.+?)\s+إلى\s+(.+)$/i, "Assign $1 to $2"],
     [/^إسناد إلى\s+(.+)$/i, "Assigned to $1"],
     [/^إلغاء إسناد — كان إلى\s+(.+)$/i, "Unassigned — was assigned to $1"],
+    [/^سيعود\s+(.+?)\s+إلى قائمة غير المسند لدى المدير\.?$/i, "Will return $1 to the manager's unassigned list."],
+    [/^([0-9٠-٩۰-۹,٬]+)\s+من\s+([0-9٠-٩۰-۹,٬]+)\s+قرارات?$/i, "$1 of $2 decisions"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*د$/i, "$1 min"],
+    [/^([0-9٠-٩۰-۹,٬]+)\s*س$/i, "$1 hr"],
   ];
   for (const [pattern, replacement] of exactDynamic) {
     if (pattern.test(text)) return latinDigits(text.replace(pattern, replacement));
@@ -166,6 +170,28 @@ function lookup(core: string): string | undefined {
   return productEnglish[core] ?? english[core] ?? english[core.trim()];
 }
 
+export function translateExact(value: string, language: Language): string {
+  if (language === "ar" || !value) return value;
+  const core = value.trim();
+  if (!core) return value;
+  return lookup(core) ?? value;
+}
+
+// Avatar initials for a person's name. In English mode use the English name's
+// initial (or the Latin username initial for names without a dictionary entry)
+// so avatars never show Arabic letters in the English interface.
+export function localizedInitial(name: string | undefined, language: Language, fallback?: string): string {
+  if (!name) return "";
+  let source = name.trim();
+  if (language === "en") {
+    const exact = lookup(source);
+    if (exact !== undefined) source = exact;
+    else if (fallback && !arabicPresent.test(fallback)) source = fallback;
+    else if (arabicPresent.test(source)) source = source.match(/[A-Za-z0-9]/)?.[0] ?? "?";
+  }
+  return source.slice(0, 1).toUpperCase();
+}
+
 export function translateText(value: string, language: Language): string {
   if (language === "ar" || !value) return value;
   const match = value.match(/^(\s*)([\s\S]*?)(\s*)$/);
@@ -180,6 +206,15 @@ export function translateText(value: string, language: Language): string {
     if (counted) {
       const rest = lookup(counted[2]);
       if (rest !== undefined) translated = `${latinDigits(counted[1])} ${rest}`;
+    }
+  }
+  if (translated === undefined) {
+    // Count-suffixed labels ("قيد المراجعة (3)") reuse the exact mapping of the label so
+    // dropdown options and status counters stay translated instead of falling back word-by-word.
+    const suffixed = core.match(/^(.+?)\s*\(([0-9٠-٩۰-۹,٬]+)\)$/);
+    if (suffixed) {
+      const label = lookup(suffixed[1]) ?? lookup(suffixed[1].trim());
+      if (label !== undefined) translated = `${label} (${latinDigits(suffixed[2])})`;
     }
   }
   if (translated === undefined) translated = dynamicEnglish(core);

@@ -11,11 +11,21 @@ import { runWithLanguage } from "@/lib/i18n/server-language";
 const alexandria = Alexandria({ subsets: ["arabic", "latin"], variable: "--font-alexandria", display: "swap" });
 const ibmPlex = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "500", "600"], variable: "--font-ibm", display: "swap" });
 
-export const metadata: Metadata = {
-  title: { default: "عقارينو | مكتب المبيعات العقارية", template: "%s | عقارينو" },
-  description: "منصة مبيعات عقارية تدير الوحدات والمحادثات والعملاء والمواعيد.",
-  applicationName: "Akarino",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await getLanguage();
+  if (language === "en") {
+    return {
+      title: { default: "Akarino | Real Estate Sales Desk", template: "%s | Akarino" },
+      description: "A real estate sales platform for managing listings, conversations, leads, and viewings.",
+      applicationName: "Akarino",
+    };
+  }
+  return {
+    title: { default: "عقارينو | مكتب المبيعات العقارية", template: "%s | عقارينو" },
+    description: "منصة مبيعات عقارية تدير الوحدات والمحادثات والعملاء والمواعيد.",
+    applicationName: "Akarino",
+  };
+}
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#190a0b" };
 

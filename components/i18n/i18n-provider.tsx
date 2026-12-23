@@ -12,6 +12,10 @@ const LanguageContext = createContext<LanguageContextValue>({ language: "ar", se
 export function I18nProvider({ initialLanguage, children }: { initialLanguage: Language; children: React.ReactNode }) {
   const router = useRouter();
   const [language, setLanguageState] = useState<Language>(initialLanguage);
+  // Set the active language synchronously during render (both SSR and the first
+  // client render) so Intl/relative-time helpers produce identical text on the
+  // server and client and hydration does not mismatch.
+  setActiveLanguage(language);
   useEffect(() => {
     setActiveLanguage(language);
     document.documentElement.lang = language;

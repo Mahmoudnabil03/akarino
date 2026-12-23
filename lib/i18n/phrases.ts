@@ -171,4 +171,9 @@ export const phrases: Record<string, string> = {
   "النسخة النشطة": "Active version", "أحمد": "Ahmed", "مقدم": "Down payment",
   "بدأت": "started", "بواسطة": "by", "التوقيت": "Time zone", "ساعات العمل": "Business hours",
   "المحادثة": "conversation",
+  // Names and terms embedded in composed labels (assignee lines, history entries, source metadata).
+  "أحمد سامي": "Ahmed Sami", "سارة منصور": "Sara Mansour", "يوسف كمال": "Youssef Kamal", "مريم عادل": "Mariam Adel",
+  "مي خالد": "Mai Khaled", "عمر حسام": "Omar Hossam", "عمر حسam": "Omar Hossam", "منى عادل": "Mona Adel", "كريم سامح": "Karim Sameh", "نور علاء": "Nour Alaa",
+  "آخر نشاط": "Last activity", "الاعتماد": "Approved", "الانتهاء": "Expires", "منتهي": "Expired", "ثقة": "confidence",
+  "غير مسند": "Unassigned", "قائمة غير المسند": "unassigned list",
 };

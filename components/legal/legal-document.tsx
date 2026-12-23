@@ -22,9 +22,9 @@ export function LegalDocumentView({ document: legal, initialLanguage }: { docume
           <span className="brand-sub">{pick(legal.subtitle)}</span>
         </Link>
         <div className="flex items-center gap-2">
-          <div className="flex overflow-hidden rounded-md border border-line" role="group" aria-label="Language">
-            <button type="button" onClick={() => setLanguage("ar")} className={`px-3 py-1.5 text-xs font-semibold ${arabic ? "bg-lagoon text-on-brand" : "bg-surface text-ink-soft"}`}>العربية</button>
-            <button type="button" onClick={() => setLanguage("en")} className={`px-3 py-1.5 text-xs font-semibold ${!arabic ? "bg-lagoon text-on-brand" : "bg-surface text-ink-soft"}`}>English</button>
+          <div className="flex overflow-hidden rounded-md border border-line" role="group" aria-label={arabic ? "اللغة" : "Language"}>
+            <button type="button" onClick={() => setLanguage("ar")} className={`px-3 py-1.5 text-xs font-semibold ${arabic ? "bg-lagoon text-on-brand" : "bg-surface text-ink-soft"}`}>{arabic ? "العربية" : "Arabic"}</button>
+            <button type="button" onClick={() => setLanguage("en")} className={`px-3 py-1.5 text-xs font-semibold ${!arabic ? "bg-lagoon text-on-brand" : "bg-surface text-ink-soft"}`}>{arabic ? "الإنجليزية" : "English"}</button>
           </div>
           <ThemeToggle label={arabic ? "تبديل المظهر" : "Toggle theme"} />
         </div>
@@ -58,7 +58,7 @@ export function LegalDocumentView({ document: legal, initialLanguage }: { docume
       <div className="mt-12 flex flex-wrap items-center gap-4 border-t border-line pt-6 text-xs text-muted">
         <Link href="/privacy" className={legal.slug === "privacy" ? "font-semibold text-nile-ink" : "underline"}>{arabic ? "سياسة الخصوصية" : "Privacy Policy"}</Link>
         <Link href="/terms" className={legal.slug === "terms" ? "font-semibold text-nile-ink" : "underline"}>{arabic ? "شروط الاستخدام" : "Terms of Use"}</Link>
-        <span className="ms-auto">Akarino · عقارينو</span>
+        <span className="ms-auto">{arabic ? "عقارينو" : "Akarino"}</span>
       </div>
     </div>
   );

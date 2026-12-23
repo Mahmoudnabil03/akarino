@@ -1,5 +1,5 @@
 ﻿import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { translateText } from "./translate";
+import { translateExact, translateText } from "./translate";
 import type { Language } from "./types";
 
 const localizedProps = new Set(["title", "description", "label", "placeholder", "aria-label", "alt", "subject", "heading"]);
@@ -29,6 +29,19 @@ export function localizeReactNode(node: ReactNode, language: Language): ReactNod
   if (!isValidElement(node)) return node;
   const element = node as ReactElement<Record<string, unknown>>;
   if (element.props && typeof element.props === "object" && "data-no-translate" in element.props && element.props["data-no-translate"]) return node;
+  if (element.props && typeof element.props === "object" && "data-translate-exact" in element.props && element.props["data-translate-exact"]) {
+    // User-authored content: translate only when the full string has an exact dictionary entry
+    // (e.g. seeded demo data). Otherwise leave the original text untouched instead of replacing
+    // individual Arabic words inside customer messages or notes.
+    const exactProps: Record<string, unknown> = { ...(element.props as Record<string, unknown>) };
+    if (typeof exactProps.children === "string") {
+      const raw = exactProps.children;
+      const trimmed = raw.trim();
+      const exact = trimmed ? translateExact(trimmed, language) : trimmed;
+      if (exact !== trimmed) exactProps.children = raw.replace(trimmed, exact);
+    }
+    return cloneElement(element, exactProps);
+  }
   const props: Record<string, unknown> = { ...(element.props as Record<string, unknown>) };
   Object.entries(props).forEach(([key, value]) => {
     if (key === "children" || key === "key" || key === "ref") return;
@@ -38,6 +51,15 @@ export function localizeReactNode(node: ReactNode, language: Language): ReactNod
     if (Array.isArray(value) || isValidElement(value)) props[key] = localizeReactNode(value as ReactNode, language);
   });
   if (props.dir === "rtl") props.dir = "ltr";
+  // Textarea values are content (the DOM text node mirrors `value`), so translate
+  // exact known strings for display. Unedited controlled fields still send the
+  // original state value because only the rendered prop is translated.
+  if (element.type === "textarea") {
+    for (const key of ["value", "defaultValue"]) {
+      const value = props[key];
+      if (typeof value === "string" && value.trim()) props[key] = translateExact(value, language);
+    }
+  }
   if ("children" in props) props.children = localizeReactNode(props.children as ReactNode, language);
   return cloneElement(element, props);
 }

@@ -88,7 +88,7 @@ export const demoListings: Listing[] = [
 
 const contacts: Contact[] = [
   { id: "contact-mai", organizationId: ORG, name: "مي خالد", username: "mai.khaled", phone: "+20 100 555 0182", consentToContact: true, avatarColor: "#D7A870", createdAt: atOffset(-7200) },
-  { id: "contact-omar", organizationId: ORG, name: "عمر حسam", username: "omar.h", consentToContact: false, avatarColor: "#79A99E", createdAt: atOffset(-2400) },
+  { id: "contact-omar", organizationId: ORG, name: "عمر حسام", username: "omar.h", consentToContact: false, avatarColor: "#79A99E", createdAt: atOffset(-2400) },
   { id: "contact-mona", organizationId: ORG, name: "منى عادل", username: "mona.adel", phone: "+20 111 555 0128", consentToContact: true, avatarColor: "#B58A9C", createdAt: atOffset(-1440) },
   { id: "contact-karim", organizationId: ORG, name: "كريم سامح", username: "karimsameh", consentToContact: false, avatarColor: "#8595B7", createdAt: atOffset(-900) },
   { id: "contact-nour", organizationId: ORG, name: "نور علاء", username: "nour.alaa", phone: "+20 122 555 0199", consentToContact: true, avatarColor: "#C79964", createdAt: atOffset(-5000) },

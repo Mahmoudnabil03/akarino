@@ -6,6 +6,7 @@ import { groupLeadStages, leadStageNames } from "@/lib/lead-stage-summary";
 import { formatNumber } from "@/lib/utils";
 import { useI18n } from "@/components/i18n/i18n-provider";
 import { LocalizedTree } from "@/components/i18n/localized-tree";
+import { localizedInitial } from "@/lib/i18n/translate";
 import { Badge } from "@/components/ui/badge";
 
 export function LeadStageGroups({ leads, state, asOf, stage, onSelect }: {
@@ -24,9 +25,9 @@ export function LeadStageGroups({ leads, state, asOf, stage, onSelect }: {
           const contact = state.contacts.find(item => item.id === lead.contactId);
           const agent = state.users.find(item => item.id === lead.assigneeId);
           return <button key={lead.id} type="button" onClick={() => onSelect(lead.id)} className="w-full rounded border border-line p-3 text-start hover:bg-surface-2">
-            <div className="flex items-center gap-3"><span className="avatar">{contact?.name.slice(0, 1)}</span><div className="min-w-0 flex-1">
-              <p className="break-words text-sm font-semibold" data-no-translate>{contact?.name || "عميل"}</p>
-              <p className="text-xs text-muted">{agent ? <span data-no-translate>{agent.name}</span> : "غير مسند"}</p>
+            <div className="flex items-center gap-3"><span className="avatar">{localizedInitial(contact?.name, language, contact?.username)}</span><div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-semibold" data-translate-exact>{contact?.name || "عميل"}</p>
+              <p className="text-xs text-muted">{agent ? <span data-translate-exact>{agent.name}</span> : "غير مسند"}</p>
             </div></div>
             <div className="mt-3 space-y-2 text-xs text-muted">
               <p className="flex items-start gap-2"><Clock3 size={14} className="flex-none" /><span>{`آخر نشاط · ${lastActivity ? formatter.format(new Date(lastActivity)) : "غير متاح"}`}</span></p>
