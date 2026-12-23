@@ -15,6 +15,9 @@ export interface CapiLeadEventInput {
   metaLeadId?: string;
   eventId?: string;
   contentName?: string;
+  fbc?: string;
+  firstName?: string;
+  lastName?: string;
 }
 
 export interface CapiLeadEvent {
@@ -26,6 +29,9 @@ export interface CapiLeadEvent {
     lead_id?: string;
     em?: string[];
     ph?: string[];
+    fbc?: string;
+    fn?: string[];
+    ln?: string[];
   };
   custom_data: {
     event_source: "crm";
@@ -85,6 +91,28 @@ function isValidMetaLeadId(leadId: string): boolean {
   return /^\d{15,17}$/.test(leadId);
 }
 
+// Meta click IDs (fbc cookie values) look like "fb.1.<timestamp>.<random>" and are sent as-is;
+// only customer contact information is hashed.
+function isValidClickId(fbc: string): boolean {
+  return /^fb\.\d+\.\d+\.[A-Za-z0-9._-]+$/.test(fbc);
+}
+
+// Meta requires first/last names to be trimmed, lowercased and hashed like email/phone.
+export function normalizeCapiName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * Splits a full contact name into first and last name for the optional fn/ln hashed parameters.
+ * Single-word names only produce a first name, which Meta treats as acceptable.
+ */
+export function splitCapiName(fullName: string): { firstName?: string; lastName?: string } {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return {};
+  if (parts.length === 1) return { firstName: parts[0] };
+  return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
+}
+
 /**
  * Builds one Conversion Leads CRM event. Returns null when no usable customer information is
  * available because Meta requires at least one customer information parameter per event.
@@ -99,6 +127,14 @@ export function buildCapiLeadEvent(input: CapiLeadEventInput): CapiLeadEvent | n
 
   const phone = input.phone ? normalizeCapiPhone(input.phone) : "";
   if (phone && isPlausiblePhone(phone)) userData.ph = [sha256Hex(phone)];
+
+  const fbc = input.fbc?.trim() || "";
+  if (fbc && isValidClickId(fbc)) userData.fbc = fbc;
+
+  const firstName = input.firstName ? normalizeCapiName(input.firstName) : "";
+  if (firstName) userData.fn = [sha256Hex(firstName)];
+  const lastName = input.lastName ? normalizeCapiName(input.lastName) : "";
+  if (lastName) userData.ln = [sha256Hex(lastName)];
 
   if (!userData.lead_id && !userData.em && !userData.ph) return null;
 

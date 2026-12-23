@@ -2,7 +2,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import type { CapiEventRecord, Contact, Lead } from "@/server/db/types";
 import { readStore, transact } from "@/server/db/repository";
-import { buildCapiLeadEvent, postCapiEvent, type CapiLeadEvent } from "./capi-payload";
+import { buildCapiLeadEvent, postCapiEvent, splitCapiName, type CapiLeadEvent } from "./capi-payload";
 
 const MAX_SEND_ATTEMPTS = 5;
 const SEND_LOCK_MS = 5 * 60_000;
@@ -102,6 +102,8 @@ async function deliverEvent(eventId: string, config: CapiConfig): Promise<"sent"
         email: contact?.email,
         phone: contact?.phone,
         metaLeadId: lead.metaLeadId,
+        fbc: lead.metaFbc,
+        ...splitCapiName(contact?.name || ""),
         eventId: event.eventId,
         contentName: event.contentName,
       })

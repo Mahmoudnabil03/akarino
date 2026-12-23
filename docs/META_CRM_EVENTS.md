@@ -23,7 +23,13 @@ The existing outbox in `server/meta/capi-outbox.ts` records events with the CRM 
 
 `Schedule` includes a generic `content_name` distinguishing office visits from property viewings. Cancellation and rescheduling do not create another conversion. A won lead is not automatically a paid purchase. The CRM has no verified payment transaction from which to emit a `Purchase` event or revenue.
 
-CRM events use `action_source: system_generated`, `custom_data.event_source: crm` and the configured `lead_event_source`. Customer matching uses a Meta Instant Form lead ID when present, or normalized, hashed email/phone. No message text, notes or listing details are included. A Meta lead ID can be entered in the lead editor. Automatic Instant Form lead ingestion is not implemented here.
+CRM events use `action_source: system_generated`, `custom_data.event_source: crm` and the configured `lead_event_source`. Customer matching uses a Meta Instant Form lead ID when present, or normalized, hashed email/phone. Optionally, hashed first/last name (`fn`/`ln`) derived from the contact name and the Meta click ID (`fbc`) recorded on the lead are also sent. No message text, notes or listing details are included. A click ID can still be entered manually in the lead editor.
+
+## Instant Form (leadgen) ingestion
+
+`server/meta/leadgen.ts` ingests Meta Instant Form submissions automatically. When the page webhook delivers a `leadgen` change, the app fetches the submitted fields (`created_time`, `field_data`) from the Graph API with the connected page token (requires the `leads_retrieval` permission), matches or creates the contact by email/phone, and attaches the `leadgen_id` as the lead's Meta lead ID. Repeated webhooks are idempotent per leadgen ID. A new lead created this way satisfies CAPI matching, so its `Lead` conversion event is queued automatically by the transaction hook. Lead Ads webhook subscriptions (`leadgen` field on the page) must be enabled in the Meta app dashboard; the shared `/api/webhooks/meta` endpoint and queue handle them with signature verification.
+
+`META_CAPI_ACCESS_TOKEN` must be configured as a Cloudflare Worker secret (`wrangler secret put META_CAPI_ACCESS_TOKEN`); it is never stored in `wrangler.jsonc` or source control.
 
 ## Configuration and verification
 

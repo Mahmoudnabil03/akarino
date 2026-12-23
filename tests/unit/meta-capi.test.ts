@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { StoreData } from "@/server/db/types";
-import { buildCapiLeadEvent, normalizeCapiEmail, normalizeCapiPhone, postCapiEvent, sha256Hex } from "@/server/meta/capi-payload";
+import { buildCapiLeadEvent, normalizeCapiEmail, normalizeCapiName, normalizeCapiPhone, postCapiEvent, sha256Hex, splitCapiName } from "@/server/meta/capi-payload";
 import { capiLeadStageKey, recordLeadStageEvents, snapshotLeadStages } from "@/server/meta/capi-outbox";
 import { flushPendingCapiEvents } from "@/server/meta/capi";
 
@@ -102,6 +102,28 @@ describe("Meta CAPI payload", () => {
     });
     expect(withLeadIdOnly?.user_data).toEqual({ lead_id: "1234567890123456" });
     expect(buildCapiLeadEvent({ leadId: "lead-1", stage: "new", eventTime: 1766400000, email: "not-an-email", phone: "12" })).toBeNull();
+  });
+
+  it("includes hashed first/last name and a valid click id, and ignores an invalid one", () => {
+    const names = splitCapiName("  Maha   Nabil ");
+    expect(names).toEqual({ firstName: "Maha", lastName: "Nabil" });
+    expect(splitCapiName("Solo")).toEqual({ firstName: "Solo" });
+    expect(splitCapiName("   ")).toEqual({});
+    expect(normalizeCapiName("  Maha ")).toBe("maha");
+    const event = buildCapiLeadEvent({
+      leadId: "lead-1", stage: "new", eventTime: 1766400000, email: "lead@example.com",
+      fbc: "fb.1.1766400000000.AbCdEf123", firstName: "  MAHA ", lastName: "Nabil",
+    });
+    expect(event?.user_data).toMatchObject({
+      fbc: "fb.1.1766400000000.AbCdEf123",
+      fn: [sha256Hex("maha")],
+      ln: [sha256Hex("nabil")],
+    });
+    expect(JSON.stringify(event)).not.toContain("Maha");
+    const badFbc = buildCapiLeadEvent({
+      leadId: "lead-1", stage: "new", eventTime: 1766400000, email: "lead@example.com", fbc: "not-a-click-id",
+    });
+    expect(badFbc?.user_data.fbc).toBeUndefined();
   });
 
   it("posts to v27.0 dataset endpoint with access token and optional test_event_code", async () => {

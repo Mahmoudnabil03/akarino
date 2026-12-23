@@ -31,6 +31,9 @@ async function main() {
   const email = argument("email") || process.env.CAPI_TEST_EMAIL;
   const phone = argument("phone") || process.env.CAPI_TEST_PHONE;
   const metaLeadId = argument("lead-id") || process.env.CAPI_TEST_LEAD_ID;
+  const fbc = argument("fbc") || process.env.CAPI_TEST_FBC;
+  const firstName = argument("first-name") || process.env.CAPI_TEST_FIRST_NAME;
+  const lastName = argument("last-name") || process.env.CAPI_TEST_LAST_NAME;
   const eventTimeArg = argument("event-time") || process.env.CAPI_TEST_EVENT_TIME;
   const eventTime = eventTimeArg ? Number(eventTimeArg) : Math.floor(Date.now() / 1000);
   const stage = argument("stage") || "new";
@@ -59,6 +62,9 @@ async function main() {
     email,
     phone,
     metaLeadId,
+    fbc,
+    firstName,
+    lastName,
     eventName: selected?.name || CAPI_STAGE_NAMES[stage as Lead["qualification"]],
     contentName: selected?.content,
     eventId: `akarino:test:${Date.now()}`,

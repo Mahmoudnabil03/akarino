@@ -179,6 +179,9 @@ export interface Lead {
   // Meta Lead Ads leadgen_id (15-17 digits), when the lead originated from a Facebook/Instagram
   // instant form. Sent as user_data.lead_id on Conversion Leads CRM events.
   metaLeadId?: string;
+  // Meta click ID from the fbc cookie ("fb.1.<timestamp>.<random>"), when the visitor arrived via
+  // a Meta ad. Sent as user_data.fbc on Conversion Leads CRM events; stored unhashed.
+  metaFbc?: string;
   notes?: string;
   labelDecisions?: Partial<Record<import("@/lib/lead-labels").LeadLabel, import("@/lib/lead-labels").LabelDecision>>;
   labelAnalysis?: { version: number; intent?: ListingType; suggestions: import("@/lib/lead-labels").LabelSuggestion[] };
