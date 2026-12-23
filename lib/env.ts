@@ -1,5 +1,7 @@
+const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
 export const env = {
-  appUrl: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  appUrl,
   isDemo: process.env.DEMO_MODE !== "false",
   demoPassword: process.env.DEMO_PASSWORD || "demo1234",
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
@@ -27,7 +29,8 @@ export const env = {
   metaCapiTestEventCode: process.env.META_CAPI_TEST_EVENT_CODE || "",
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-  googleRedirect: process.env.GOOGLE_OAUTH_REDIRECT_URI || "http://localhost:3000/api/oauth/google/callback",
+  googleRedirect: process.env.GOOGLE_OAUTH_REDIRECT_URI || `${appUrl.replace(/\/$/, "")}/api/oauth/google/callback`,
+  googleCalendarId: process.env.GOOGLE_CALENDAR_ID || "primary",
   tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY || "",
   tiktokClientKey: process.env.TIKTOK_CLIENT_KEY || "",
   tiktokClientSecret: process.env.TIKTOK_CLIENT_SECRET || "",

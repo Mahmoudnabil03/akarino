@@ -302,6 +302,9 @@ export interface CalendarConnection {
   calendarId: string;
   status: "connected" | "expired" | "disconnected";
   lastSyncAt?: string;
+  // YouTube channel owned by this Google account, discovered by the polling job.
+  // Used to route public comment replies through the correct connected account.
+  youtubeChannelId?: string;
 }
 
 export interface KnowledgeEntry {

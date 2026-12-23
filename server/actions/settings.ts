@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { encryptToken } from "@/lib/encryption/token";
+import { deleteGoogleCalendarEvents, synchronizeGoogleAppointmentsForUser } from "@/server/calendar/google";
 import { requireUser } from "@/server/auth/session";
 import { audit, id, now, readStore, requireRecord, resetDemoStore, resetProductionStore, transact } from "@/server/db/repository";
 import type { ChannelConnection, Provider, Role } from "@/server/db/types";
@@ -170,13 +171,35 @@ export async function connectWhatsAppAction(input: { accessToken: string; phoneN
 export async function updateCalendarConnectionAction(connectionId: string, calendarId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    if (!calendarId.trim() || calendarId.length > 300) throw new Error("معرف التقويم غير صالح.");
+    const normalized = calendarId.trim();
+    if (!normalized || normalized.length > 300) throw new Error("معرف التقويم غير صالح.");
+    let ownerId = ""; let previousCalendarId = ""; let changed = false; const movedEventIds: string[] = [];
     await transact((store) => {
       const connection = requireRecord(store.calendarConnections.find((item) => item.id === connectionId), "اتصال التقويم");
       if (user.role !== "admin" && connection.userId !== user.id) throw new Error("يمكنك تعديل تقويمك المتصل فقط.");
-      connection.calendarId = calendarId.trim(); connection.lastSyncAt = now();
-      audit(store, { actorId: user.id, action: "calendar.selected", entityType: "calendar_connection", entityId: connectionId, metadata: { calendarId: connection.calendarId } });
+      ownerId = connection.userId;
+      previousCalendarId = connection.calendarId;
+      changed = previousCalendarId !== normalized;
+      connection.calendarId = normalized; connection.lastSyncAt = now();
+      if (changed) {
+        store.appointments
+          .filter((item) => item.agentId === connection.userId && item.googleEventId && (item.status === "confirmed" || item.status === "proposed"))
+          .forEach((item) => {
+            movedEventIds.push(item.googleEventId!);
+            delete item.googleEventId;
+            item.syncStatus = "pending"; item.syncError = undefined; item.updatedAt = now();
+          });
+      }
+      audit(store, { actorId: user.id, action: "calendar.selected", entityType: "calendar_connection", entityId: connectionId, metadata: { calendarId: connection.calendarId, previousCalendarId: changed ? previousCalendarId : undefined } });
     });
+    if (changed) {
+      if (previousCalendarId && movedEventIds.length) {
+        try { await deleteGoogleCalendarEvents(ownerId, previousCalendarId, movedEventIds); } catch { /* best-effort cleanup of the old calendar */ }
+      }
+      try { await synchronizeGoogleAppointmentsForUser(ownerId); } catch { /* failures stay visible on each appointment */ }
+      revalidatePath("/settings"); revalidatePath("/calendar"); revalidatePath("/today");
+      return actionOk("تم حفظ التقويم المختار ومزامنة المواعيد القائمة.");
+    }
     revalidatePath("/settings"); return actionOk("تم حفظ التقويم المختار للأحداث الجديدة.");
   } catch (error) { return actionError(error); }
 }
@@ -187,9 +210,17 @@ export async function disconnectGoogleAction(targetUserId: string): Promise<Acti
     if (user.role !== "admin" && user.id !== targetUserId) throw new Error("يمكنك فصل تقويمك المتصل فقط.");
     await transact((store) => {
       delete store.secrets.google[targetUserId];
-      store.calendarConnections.filter((item) => item.userId === targetUserId).forEach((item) => { item.status = "disconnected"; });
+      store.calendarConnections.filter((item) => item.userId === targetUserId).forEach((item) => { item.status = "disconnected"; delete item.youtubeChannelId; });
       const youtube = store.channels.find((item) => item.provider === "youtube");
-      if (youtube) { youtube.status = "disconnected"; youtube.detail = "فُصل حساب Google. أعد الربط لاستئناف YouTube والتقويم."; }
+      const remainingConnected = store.calendarConnections.some((item) => item.userId !== targetUserId && item.provider === "google" && item.status === "connected" && Boolean(store.secrets.google[item.userId]?.encryptedRefreshToken));
+      if (youtube) {
+        if (remainingConnected) {
+          youtube.status = "connected";
+        } else {
+          youtube.status = "disconnected";
+          youtube.detail = "فُصل حساب Google. أعد الربط لاستئناف YouTube والتقويم.";
+        }
+      }
       audit(store, { actorId: user.id, action: "google.disconnected", entityType: "user", entityId: targetUserId, metadata: {} });
     });
     revalidatePath("/settings"); return actionOk("فُصل Google وحُذفت رموز الوصول والتحديث المخزنة.");

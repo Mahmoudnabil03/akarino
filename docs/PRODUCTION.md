@@ -26,13 +26,52 @@ The current Cloudflare deployment uses Workers + D1 with **Firebase Authenticati
 
 ## 3. Google Calendar and YouTube
 
-1. Create a Google Cloud OAuth Web client.
-2. Add redirect: `https://YOUR_DOMAIN/api/oauth/google/callback`.
-3. Configure the OAuth consent screen and scopes. YouTube access may require verification and a sensitive/restricted-scope review.
-4. Connect each agent from Settings → Channels and Calendar, then choose the target calendar.
-5. Test free/busy conflicts, event creation, rescheduling, cancellation, expired tokens, revocation, and duplicate retries.
-6. Schedule `pollYouTubeComments` using Trigger.dev (`trigger/jobs.ts`). Alternatively protect the job route with a strong cron secret; Vercel cron support depends on the deployment plan.
-7. YouTube is public comments/replies only. Configure the private-inquiry handoff to Messenger or a secure contact workflow.
+### Google Cloud setup (one-time, project owner)
+
+1. In Google Cloud Console create/select a project, then enable **Google Calendar API** and **YouTube Data API v3** from *APIs & Services → Library*.
+2. Configure *Google Auth Platform → Branding / Audience*:
+   - App name, support email, and developer contact email.
+   - While testing, add every agent's Google account as a **Test user** on the OAuth consent screen; otherwise Google rejects their consent.
+   - When ready for all agents, publish the app. The requested `youtube.force-ssl` scope is sensitive/restricted, so Google may require OAuth verification before broad public use. Keep the app in testing with named test users until verification is approved.
+3. Create an OAuth **Web application** client (*Google Auth Platform → Clients → Create client*):
+   - Authorized JavaScript origin: `https://akarino.mahmoudnabil03.workers.dev`
+   - Authorized redirect URI: `https://akarino.mahmoudnabil03.workers.dev/api/oauth/google/callback`
+4. Copy the Client ID and Client secret. Never commit either value.
+
+### Cloudflare Worker configuration
+
+Public configuration goes in `wrangler.jsonc` `vars` (optional; defaults shown):
+
+- `GOOGLE_OAUTH_REDIRECT_URI=https://akarino.mahmoudnabil03.workers.dev/api/oauth/google/callback`
+- `GOOGLE_CALENDAR_ID=primary` (default calendar for a newly connected agent; each agent can change it in Settings)
+
+Secrets go through Wrangler encrypted storage:
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+# TOKEN_ENCRYPTION_KEY already exists for production; reuse it or rotate deliberately.
+npx wrangler deploy
+```
+
+The app activates Google only when `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `TOKEN_ENCRYPTION_KEY` are present. The existing `INTERNAL_JOBS_SECRET` (main Worker and jobs Worker) authorizes the scheduled `/api/jobs/youtube` call; `YOUTUBE_POLL_CRON_SECRET` is not required for the Cloudflare cron deployment.
+
+### Required OAuth scopes
+
+`openid`, `email`, `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.readonly`, `https://www.googleapis.com/auth/youtube.force-ssl`.
+
+### Per-agent activation and verification
+
+1. Each agent opens **Settings → Channels and Calendar → Connect Google calendar** and signs in with their own Google account. The callback binds the OAuth state to the logged-in Akarino session and stores tokens encrypted per user in `secrets.google[userId]`.
+2. On connection, existing proposed/confirmed appointments assigned to that agent are synced automatically. Every created/updated Google Calendar event includes a **24-hour popup and email reminder** (`reminders.overrides` at `1440` minutes).
+3. Book/reschedule a viewing from the calendar; verify the event appears on the assigned agent's calendar with the 24-hour reminder. Cancel it and verify the Google event is removed. Retry a failed sync and verify no duplicate event is created. Changing the selected calendar deletes old events best-effort and re-creates appointments in the new calendar.
+4. Confirm Google free/busy conflicts block double-booking, and that revoked/expired tokens show the connection as needing reconnection. Reconnecting re-syncs the agent's upcoming appointments.
+5. YouTube polling runs every 10 minutes via `workers/production-jobs.ts` → `/api/jobs/youtube` → `pollYouTubeComments`. It paginates comment threads, maps each authorized channel to the connected Google account, skips the owner's own comments, ingests new public comments as supervised conversations, and records the connection's `youtubeChannelId`.
+6. Replies are posted through the connected Google account that owns the comment's channel (`comments?part=snippet`), falling back to the reviewer's or another connected account.
+
+### YouTube messaging limitation
+
+YouTube Data API v3 supports **public comments and public replies** only. It does **not** provide private messages/DMs. Akarino keeps YouTube conversations comment-only and rejects private sends; use a secure handoff to Messenger, WhatsApp, or another private channel for one-to-one follow-up.
 
 ## 4. TikTok
 
