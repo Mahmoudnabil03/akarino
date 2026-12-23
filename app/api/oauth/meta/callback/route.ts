@@ -169,7 +169,9 @@ export async function GET(request: NextRequest) {
   // App-level subscriptions live on the Meta app, but each Page must also be subscribed at the
   // Page level or Meta delivers nothing for it.
   const pageToken = candidate.access_token as string;
-  const subscribedFields = ["messages", "messaging_postbacks", "message_echoes", "message_reactions", "message_reads", "message_deliveries", "messaging_optins", "messaging_referrals", "standby"];
+  // leadgen/leadgen_update make the Page deliver Instant Form submissions to the app webhook,
+  // which server/meta/leadgen.ts ingests as CRM leads.
+  const subscribedFields = ["messages", "messaging_postbacks", "message_echoes", "message_reactions", "message_reads", "message_deliveries", "messaging_optins", "messaging_referrals", "standby", "leadgen", "leadgen_update"];
   let pageSubscribed = false;
   let subscribeError = "";
   try {

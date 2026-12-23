@@ -3,12 +3,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { env, hasMeta } from "@/lib/env";
 import { requireUser } from "@/server/auth/session";
 
-// Permissions needed to read Pages, send Messenger/Instagram DMs and manage comments.
+// Permissions needed to read Pages, send Messenger/Instagram DMs, manage comments and retrieve
+// Instant Form (leadgen) lead data for the CRM Conversions API flow.
 const SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_metadata",
   "pages_messaging",
+  "leads_retrieval",
   "instagram_basic",
   "instagram_manage_messages",
   "instagram_manage_comments",
