@@ -5,8 +5,17 @@ import { audit, id, now, transact } from "@/server/db/repository";
 
 export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promise<{ duplicate: boolean; conversationId: string; messageId?: string }> {
   const prepared = await transact((store) => {
-    const duplicate = store.messages.some((message) => message.externalId === event.externalMessageId && store.conversations.find((conversation) => conversation.id === message.conversationId)?.provider === event.provider);
-    if (duplicate) return { duplicate: true, conversationId: "" };
+    const duplicateIndex = store.messages.findIndex((message) => message.externalId === event.externalMessageId && store.conversations.find((conversation) => conversation.id === message.conversationId)?.provider === event.provider);
+    if (duplicateIndex >= 0) {
+      const duplicate = store.messages[duplicateIndex];
+      const conversation = store.conversations.find((item) => item.id === duplicate.conversationId);
+      // A webhook retry after a failed draft transaction must still produce a draft, but only for
+      // the latest incoming message and only if no draft was saved for it yet.
+      const hasNewerIncoming = store.messages.slice(duplicateIndex + 1).some((message) => message.conversationId === duplicate.conversationId && message.direction === "incoming");
+      const hasDraft = store.drafts.some((draft) => draft.sourceMessageId === duplicate.id);
+      const needsDraft = duplicate.direction === "incoming" && conversation?.aiMode === "supervised" && !hasNewerIncoming && !hasDraft;
+      return { duplicate: true, conversationId: duplicate.conversationId, messageId: duplicate.id, aiMode: conversation?.aiMode, needsDraft };
+    }
     let contact = store.contacts.find((item) => item.username === event.senderId);
     if (!contact) {
       contact = { id: id("contact"), organizationId: store.organization.id, name: event.senderName || event.senderId, username: event.senderId, consentToContact: event.type === "private", avatarColor: "#79A99E", createdAt: now() };
@@ -39,9 +48,9 @@ export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promi
       read: false,
       createdAt: now(),
     });
-    return { duplicate: false, conversationId: conversation.id, messageId: message.id, aiMode: conversation.aiMode };
+    return { duplicate: false, conversationId: conversation.id, messageId: message.id, aiMode: conversation.aiMode, needsDraft: conversation.aiMode === "supervised" };
   });
-  if (!prepared.duplicate && prepared.messageId && prepared.aiMode === "supervised") await createDraft(prepared.conversationId, prepared.messageId, "system");
+  if (prepared.needsDraft && prepared.messageId) await createDraft(prepared.conversationId, prepared.messageId, "system");
   return { duplicate: prepared.duplicate, conversationId: prepared.conversationId, messageId: prepared.messageId };
 }
 

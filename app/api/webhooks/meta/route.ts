@@ -52,7 +52,12 @@ export async function POST(request: NextRequest) {
     return { recordIds, freshEventIds };
   });
   if (!accepted.recordIds.length) return NextResponse.json({ received: true, duplicate: true });
-  const queued = await enqueueWebhookMessages([{ recordId: accepted.recordIds[0], eventIds: accepted.freshEventIds, provider: events[0]?.provider || "messenger", receivedAt: now() }]);
+  const queued = await enqueueWebhookMessages(accepted.recordIds.map((recordId, index) => ({
+    recordId,
+    eventIds: [accepted.freshEventIds[index]],
+    provider: events[0]?.provider || "messenger",
+    receivedAt: now(),
+  })));
   if (!queued) {
     after(async () => {
       for (const event of events) {

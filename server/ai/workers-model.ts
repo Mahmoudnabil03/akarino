@@ -14,6 +14,38 @@ function getRuntime(): ModelRuntime | null {
   return { ai: context.env.AI, model: context.env.AI_MODEL || process.env.AI_MODEL };
 }
 
+type ChatCompletionResult = {
+  response?: unknown;
+  choices?: Array<{ message?: { content?: unknown } }>;
+};
+
+function modelPayload(result: unknown): unknown {
+  const value = result as ChatCompletionResult | null | undefined;
+  if (!value) return undefined;
+  // Older Workers AI text models return `{ response }`; chat-completion models such as Gemma 4
+  // return an OpenAI-compatible payload under `choices[0].message.content`.
+  if (value.response !== undefined && value.response !== null) return value.response;
+  const content = value.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => typeof part === "string" ? part : typeof (part as { text?: unknown })?.text === "string" ? (part as { text: string }).text : "").join("");
+  }
+  return undefined;
+}
+
+function parseModelJson(payload: unknown): unknown {
+  if (typeof payload !== "string") return payload;
+  const trimmed = payload.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  if (!trimmed) return undefined;
+  try { return JSON.parse(trimmed); } catch { /* Try extracting a JSON object from surrounding text. */ }
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(trimmed.slice(start, end + 1)); } catch { /* Invalid structured output. */ }
+  }
+  return undefined;
+}
+
 async function withTimeout<T>(operation: Promise<T>, milliseconds: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -46,17 +78,23 @@ export async function runStructuredModel<T>(options: {
     { role: "system", content: `${options.instruction}\nReturn a JSON object matching this schema: ${JSON.stringify(schema)}` },
     { role: "user", content: JSON.stringify(options.data) },
   ];
+  const model = runtime.model || DEFAULT_WORKERS_MODEL;
+  // Gemma 4 enables reasoning by default, which can consume the whole output budget and leave
+  // the JSON content empty. Disable it for structured extraction while keeping the schema prompt.
+  const thinkingOptions = /^@cf\/google\/gemma-4/.test(model) ? { chat_template_kwargs: { enable_thinking: false } } : {};
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await withTimeout(runtime.ai.run(runtime.model || DEFAULT_WORKERS_MODEL, {
-        messages, temperature: 0.1, max_tokens: 1200,
+      const result = await withTimeout(runtime.ai.run(model, {
+        messages, temperature: 0.1, max_tokens: 1200, ...thinkingOptions,
         ...(attempt === 0 ? { response_format: { type: "json_schema", json_schema: schema } } : {}),
       }), options.timeoutMs ?? 12000);
-      const response = (result as { response?: unknown })?.response;
-      const value = typeof response === "string" ? JSON.parse(response.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")) : response;
+      const value = parseModelJson(modelPayload(result));
       const parsed = options.schema.safeParse(value);
       if (parsed.success) return parsed.data;
-    } catch { /* Retry once using the schema in the prompt. */ }
+      console.warn("[workers-ai] output failed validation", { model, attempt: attempt + 1, issues: parsed.error.issues.slice(0, 5) });
+    } catch (error) {
+      console.warn("[workers-ai] call failed", { model, attempt: attempt + 1, error: error instanceof Error ? error.message : String(error) });
+    }
   }
   return null;
 }

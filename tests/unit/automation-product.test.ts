@@ -61,4 +61,17 @@ describe("structured model", () => {
     expect(await runStructuredModel({ schema: z.object({ value: z.string() }), instruction: "Return value", data: {}, runtime: { ai: { run } } })).toBeNull();
     expect(run).toHaveBeenCalledTimes(2);
   });
+  it("reads chat-completion content and disables Gemma reasoning", async () => {
+    const run = vi.fn().mockResolvedValue({
+      choices: [{ message: { content: "```json\n{\"value\":\"ok\"}\n```", reasoning_content: "thinking" } }],
+    });
+    expect(await runStructuredModel({
+      schema: z.object({ value: z.string() }), instruction: "Return value", data: {},
+      runtime: { ai: { run }, model: "@cf/google/gemma-4-26b-a4b-it" },
+    })).toEqual({ value: "ok" });
+    expect(run).toHaveBeenCalledWith("@cf/google/gemma-4-26b-a4b-it", expect.objectContaining({
+      chat_template_kwargs: { enable_thinking: false },
+      response_format: expect.objectContaining({ type: "json_schema" }),
+    }));
+  });
 });
