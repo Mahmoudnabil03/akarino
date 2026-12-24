@@ -1092,6 +1092,25 @@
   "تم التراجع عن تحديث المرحلة التلقائي.": "Automatic stage update undone.",
   "لا يوجد حجز تلقائي يمكن التراجع عنه.": "There is no automatic booking to undo.",
   "تغير الحجز بعد إنشائه التلقائي؛ لم يُنفَّذ التراجع للحفاظ على التعديلات اللاحقة.": "The booking changed after it was created automatically; undo was skipped to preserve later edits.",
-  "تم التراجع عن الحجز التلقائي وإلغاء الموعد.": "Automatic booking undone and the appointment cancelled."
+  "تم التراجع عن الحجز التلقائي وإلغاء الموعد.": "Automatic booking undone and the appointment cancelled.",
+
+  // Redesign pass: Today admin queue, setup checklist, admin tools menu, sidebar
+  "إسناد العملاء": "Assign leads",
+  "عملاء بانتظار الإسناد": "Leads awaiting assignment",
+  "هذه العملاء لا يرونها سوى المدير حتى إسنادها.": "Only the admin sees these leads until they are assigned.",
+  "وحدات متاحة الآن": "Units available now",
+  "في مرحلة المعاينة": "in viewing stage",
+  "لم تصل إلى المعاينة بعد": "None at viewing stage yet",
+  "ابدأ بإعداد مساحة العمل": "Set up your workspace",
+  "أكمل هذه الخطوات لتجهيز مساحة العمل.": "Complete these steps to get your workspace ready.",
+  "إعداد مساحة العمل": "Workspace setup",
+  "إضافة وحدات": "Add units",
+  "ربط قناة": "Connect a channel",
+  "إضافة أعضاء الفريق": "Add team members",
+  "مكتملة": "Completed",
+  "لم تكتمل": "Not completed",
+  "أدوات المدير": "Admin tools",
+  "كل رد يحتاج اعتمادًا بشريًا.": "Every reply needs human approval.",
+  "آخر تحديث للمخزون": "Inventory last updated"
 };
 

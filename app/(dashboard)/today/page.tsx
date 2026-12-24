@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, CircleAlert, ClipboardCheck, Clock3, Inbox, Plus, RefreshCw, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowLeft, Building2, CalendarDays, CheckCircle2, CircleAlert, CircleDashed, ClipboardCheck, Inbox, ShieldCheck, Sparkles, TrendingUp, UserPlus } from "lucide-react";
 import { requireUser } from "@/server/auth/session";
 import { getAppState } from "@/server/db/repository";
 import { Badge } from "@/components/ui/badge";
@@ -26,32 +26,71 @@ export default async function TodayPage() {
   const appointments = state.appointments.filter((item) => isSameOfficeDay(item.start, now, timeZone) && item.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
   const unread = state.conversations.reduce((sum, item) => sum + item.unread, 0);
   const qualified = state.leads.filter((lead) => ["qualified", "viewing"].includes(lead.qualification));
+  const viewingStage = qualified.filter((lead) => lead.qualification === "viewing").length;
   const followUps = state.leads.filter((lead) => followUpStatus(lead.followUpAt, now) !== "none").sort((a, b) => (a.followUpAt || "").localeCompare(b.followUpAt || ""));
   const warnings = state.channels.filter((channel) => ["attention", "disconnected"].includes(channel.status) && channel.provider !== "tiktok");
   const failures = state.drafts.filter((draft) => draft.status === "failed");
+  // Admin focus: leads nobody owns yet. Only admins see unassigned records (scopeState).
+  const unassignedLeads = state.leads.filter((lead) => !lead.assigneeId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const availableUnits = state.listings.filter((item) => item.status === "available").length;
+  const hasConnectedChannel = state.channels.some((channel) => channel.status === "connected");
+  const hasActiveAgent = state.users.some((member) => member.active && member.role === "agent");
+  const isEmptyWorkspace = state.listings.length === 0 && state.conversations.length === 0;
   const language = await getLanguage();
   const greeting = language === "en" ? (officeDay.period === "morning" ? "Good morning" : "Good evening") : (officeDay.period === "morning" ? "صباح الخير" : "مساء الخير");
   const dateLabel = new Intl.DateTimeFormat(language === "en" ? "en-EG" : "ar-EG", { timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
   const latestListing = [...state.listings].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const setupItems = [
+    { label: "إضافة وحدات", done: state.listings.length > 0, href: "/inventory" },
+    { label: "ربط قناة", done: hasConnectedChannel, href: "/settings?tab=integrations" },
+    { label: "إضافة أعضاء الفريق", done: hasActiveAgent, href: "/settings?tab=team" },
+    { label: "إسناد العملاء", done: unassignedLeads.length === 0, href: "/leads?assignment=unassigned" },
+  ];
   return runWithLanguage(language, () => <ServerLocalized><div className="page">
-    <PageHeader title={`${greeting}${language === "en" ? ", " : "، "}${user.name}`} description={`${dateLabel} · ${language === "en" ? "Your office priorities today." : "هذه أولويات مكتبك الآن."}`} actions={<>{user.role === "admin" && <Link href="/inbox?simulator=true" className="btn btn-secondary"><Plus size={17} />محادثة تجريبية</Link>}<Link href="/review" className="btn btn-primary"><ClipboardCheck size={17} />مراجعة الردود{pending.length > 0 && <span className="rounded-full bg-on-brand/20 px-2 py-0.5 text-xs">{formatNumber(pending.length)}</span>}</Link></>} />
+    <PageHeader title={`${greeting}${language === "en" ? ", " : "، "}${user.name}`} description={`${dateLabel} · ${language === "en" ? "Your office priorities today." : "هذه أولويات مكتبك الآن."}`} actions={<>{user.role === "admin" && <Link href="/leads?assignment=unassigned" className="btn btn-primary"><UserPlus size={17} />إسناد العملاء{unassignedLeads.length > 0 && <span className="rounded-full bg-on-brand/20 px-2 py-0.5 text-xs tabular">{formatNumber(unassignedLeads.length)}</span>}</Link>}<Link href="/review" className={user.role === "admin" ? "btn btn-secondary" : "btn btn-primary"}><ClipboardCheck size={17} />مراجعة الردود{pending.length > 0 && <span className={user.role === "admin" ? "rounded-full bg-surface-3 px-2 py-0.5 text-xs tabular" : "rounded-full bg-on-brand/20 px-2 py-0.5 text-xs tabular"}>{formatNumber(pending.length)}</span>}</Link></>} />
 
-    {pending.length > 0 && <div className="mb-5 flex flex-col gap-3 border border-amber-line bg-amber-pale px-5 py-4 sm:flex-row sm:items-center"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber text-on-brand"><Clock3 size={18} /></span><div className="flex-1"><h3 className="text-[15px] text-amber-ink">قرارك مطلوب قبل إرسال أي رد</h3><p className="mt-0.5 text-sm text-amber-ink">أقدم مسودة تنتظر {relativeTime(pending[0].createdAt).replace("منذ ", "")}. راجع الوحدات المرتبطة والسياق قبل الاعتماد.</p></div><Link href={`/review?draft=${pending[0].id}`} className="btn btn-amber btn-sm">ابدأ بالأقدم<ArrowLeft size={15} /></Link></div>}
+    {isEmptyWorkspace && <section className="surface mb-6" aria-label="إعداد مساحة العمل">
+      <div className="panel-header"><div><h2>ابدأ بإعداد مساحة العمل</h2><p className="mt-1 text-xs text-muted">أكمل هذه الخطوات لتجهيز مساحة العمل.</p></div></div>
+      <div className="grid gap-3 p-5 sm:grid-cols-2">
+        {setupItems.map((item) => <div key={item.label} className="flex items-center gap-3 rounded-md border border-line p-3">
+          {item.done ? <CheckCircle2 size={18} className="flex-none text-accent" aria-label="مكتملة" /> : <CircleDashed size={18} className="flex-none text-amber" aria-label="لم تكتمل" />}
+          <span className="min-w-0 flex-1 text-sm">{item.label}</span>
+          <Link href={item.href} className="btn btn-secondary btn-sm">فتح</Link>
+        </div>)}
+      </div>
+    </section>}
 
-    <section className="surface mb-6 grid grid-cols-2 gap-px bg-line lg:grid-cols-4" aria-label="ملخص العمل">
+    <section className="surface mb-2 grid grid-cols-2 gap-px bg-line lg:grid-cols-4" aria-label="ملخص العمل">
       {[ 
         { label: "بانتظار المراجعة", value: pending.length, note: "كل الردود تحت إشرافك", icon: ClipboardCheck, href: "/review", tone: "text-amber" },
         { label: "رسائل غير مقروءة", value: unread, note: `${state.conversations.filter((item) => item.unread > 0).length} محادثات مفتوحة`, icon: Inbox, href: "/inbox", tone: "text-accent" },
         { label: "معاينات اليوم", value: appointments.length, note: appointments[0] ? `التالية ${formatTime(appointments[0].start, timeZone)}` : "لا مواعيد اليوم", icon: CalendarDays, href: "/calendar", tone: "text-blue" },
-        { label: "عملاء مؤهلون", value: qualified.length, note: `${state.listings.filter((item) => item.status === "available").length} وحدات متاحة حاليًا`, icon: TrendingUp, href: "/leads", tone: "text-accent" },
+        { label: "عملاء مؤهلون", value: qualified.length, note: viewingStage > 0 ? `${formatNumber(viewingStage)} في مرحلة المعاينة` : "لم تصل إلى المعاينة بعد", icon: TrendingUp, href: "/leads", tone: "text-accent" },
       ].map((metric) => <Link href={metric.href} key={metric.label} className="relative min-w-0 bg-surface p-4 transition hover:bg-surface-2 sm:p-5">
         <div className="flex items-center justify-between"><span className="text-sm text-muted">{metric.label}</span><metric.icon size={18} className={metric.tone} /></div><p className="tabular mt-3 font-display text-[30px] font-semibold leading-none">{formatNumber(metric.value)}</p><p className="mt-2 text-xs text-muted">{metric.note}</p>
       </Link>)}
     </section>
+    {state.listings.length > 0 && <div className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+      <Building2 size={14} className="text-accent" />
+      <Link href="/inventory" className="link">{`${formatNumber(availableUnits)} وحدات متاحة الآن`}</Link>
+      {latestListing && <span>· {language === "en" ? "Inventory last updated" : "آخر تحديث للمخزون"} {relativeTime(latestListing.updatedAt)}</span>}
+      <span className="max-lg:hidden">· {language === "en" ? "Recommendations are read from the database on every reply." : "التوصيات تُقرأ من قاعدة البيانات وقت كل رد."}</span>
+    </div>}
+
+    {user.role === "admin" && unassignedLeads.length > 0 && <section className="surface mb-6" aria-label="عملاء بانتظار الإسناد">
+      <div className="panel-header"><div><h2>عملاء بانتظار الإسناد</h2><p className="mt-1 text-xs text-muted">هذه العملاء لا يرونها سوى المدير حتى إسنادها.</p></div><div className="flex items-center gap-3"><Badge tone="amber">{formatNumber(unassignedLeads.length)}</Badge><Link href="/leads?assignment=unassigned" className="link text-sm">عرض الكل</Link></div></div>
+      <div className="grid gap-px bg-line sm:grid-cols-2 xl:grid-cols-3">
+        {unassignedLeads.slice(0, 6).map((lead) => { const contact = state.contacts.find((item) => item.id === lead.contactId); return <Link href={`/leads?lead=${lead.id}`} key={lead.id} className="group flex items-center gap-3 bg-surface p-4 transition hover:bg-surface-2">
+          <span className="avatar">{localizedInitial(contact?.name, language, contact?.username)}</span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{contact?.name}</span><span className="mt-0.5 flex items-center gap-1 text-xs text-muted"><ChannelIcon provider={lead.source} size={13} />{providerLabels[lead.source]} · {relativeTime(lead.updatedAt)}</span></span>
+          <ArrowLeft size={15} className="flex-none text-muted transition group-hover:text-accent" />
+        </Link>; })}
+      </div>
+    </section>}
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,.75fr)]">
       <section className="surface min-w-0">
-        <div className="panel-header"><div><h2>طابور المراجعة</h2><p className="mt-1 text-xs text-muted">مرتّب بالأقدم ونافذة الرد الأكثر إلحاحًا</p></div><Link href="/review" className="link text-sm">عرض الكل</Link></div>
+        <div className="panel-header"><div><h2>طابور المراجعة</h2><p className="mt-1 text-xs text-muted">مرتّب بالأقدم ونافذة الرد الأكثر إلحاحًا</p></div><div className="flex items-center gap-3">{pending.length > 0 && <Badge tone="amber">{relativeTime(pending[0].createdAt)}</Badge>}<Link href="/review" className="link text-sm">عرض الكل</Link></div></div>
         <div>{pending.slice(0, 5).map((draft) => {
           const conversation = state.conversations.find((item) => item.id === draft.conversationId)!;
           const contact = state.contacts.find((item) => item.id === conversation.contactId);
@@ -83,6 +122,5 @@ export default async function TodayPage() {
       </div></section>
     </div>
     <DevelopmentNews feed={state.developmentNews} asOf={now.getTime()} />
-    {latestListing && <div className="mt-5 flex items-center gap-2 text-xs text-muted"><RefreshCw size={13} />آخر تحديث للمخزون: {relativeTime(latestListing.updatedAt)} · التوصيات تُقرأ من قاعدة البيانات وقت كل رد.</div>}
   </div></ServerLocalized>);
 }

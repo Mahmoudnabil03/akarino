@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Bell, BrainCircuit, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleAlert,
-  ClipboardCheck, Inbox, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Search, Settings, ShieldCheck, UsersRound,
+  ClipboardCheck, Inbox, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Play, PlugZap, Search, Settings, ShieldCheck, UsersRound, Wrench,
 } from "lucide-react";
 import type { AppState, User } from "@/server/db/types";
 import { cn, formatNumber, relativeTime } from "@/lib/utils";
@@ -116,11 +116,19 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
         <button type="button" onClick={toggleCollapsed} className="icon-btn brand-toggle desktop-only" aria-label={collapsed ? "توسيع القائمة الجانبية" : "تصغير القائمة الجانبية"} title={collapsed ? "توسيع القائمة الجانبية" : "تصغير القائمة الجانبية"}>{collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
       </div>
       <div className="nav-scroll" ref={navigation}>
+        {/* Workspace and quality groups; Settings is pinned to the bottom of the rail so the
+            whole navigation fits a 1366x650 screen without scrolling. */}
         <nav aria-label="مساحة العمل"><div className="nav-section"><div className="nav-section-label">مساحة العمل</div>{mainNav.map(navItem)}</div>
         <div className="nav-section"><div className="nav-section-label">الجودة والتحكم</div>{intelligenceNav.map(navItem)}</div>
-        <div className="nav-section"><div className="nav-section-label">المنظمة</div>{navItem({ href: "/settings", label: "الإعدادات", icon: Settings })}</div></nav>
+        <div className="nav-pinned">{navItem({ href: "/settings", label: "الإعدادات", icon: Settings })}</div></nav>
       </div>
-      <div className="sidebar-footer"><div className="supervised-card"><div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={17} className="text-gold" />الوضع تحت الإشراف</div><p>كل رد ذكي يحتاج اعتمادًا بشريًا. الإرسال التلقائي متوقف.</p></div><div className="mt-3 flex items-center justify-between text-[11px] text-sidebar-label"><span>بيئة تجريبية آمنة</span><span>{formatNumber(todayAppointments)} معاينات اليوم</span></div></div>
+      <div className="sidebar-footer">
+        <div className="supervised-card" title="كل رد ذكي يحتاج اعتمادًا بشريًا. الإرسال التلقائي متوقف.">
+          <div className="flex items-center gap-2 text-[13px] font-semibold"><ShieldCheck size={16} className="text-gold" />الوضع تحت الإشراف</div>
+          <p>كل رد يحتاج اعتمادًا بشريًا.</p>
+        </div>
+        <div className="sidebar-demo"><span>بيئة تجريبية آمنة</span><span>{formatNumber(todayAppointments)} معاينات اليوم</span></div>
+      </div>
     </aside>
     <div className="app-frame">
       <header className="topbar">
@@ -129,6 +137,14 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
         <div className="topbar-spacer" />
         <LanguageSwitch />
         <ThemeToggle />
+        {/* Admin tools: low-prominence home for the demo simulator (moved from page headers). */}
+        {user.role === "admin" && <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild><button className="icon-btn" aria-label="أدوات المدير" title="أدوات المدير"><Wrench size={18} /></button></DropdownMenu.Trigger>
+          <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content" align="end" sideOffset={8}>
+            <div className="dropdown-label">أدوات المدير</div>
+            <DropdownMenu.Item asChild><Link href="/inbox?simulator=true" className="dropdown-item"><Play size={16} />محادثة تجريبية</Link></DropdownMenu.Item>
+          </DropdownMenu.Content></DropdownMenu.Portal>
+        </DropdownMenu.Root>}
         <Link href="/settings?tab=automation" className="top-supervised"><ShieldCheck size={16} />الإرسال التلقائي متوقف</Link>
         {integrationWarnings > 0 && <Link href="/settings?tab=integrations" className="icon-btn text-amber" aria-label="تحذيرات التكامل" title={`${integrationWarnings} تحذيرات تكامل`}><PlugZap size={19} /><span className="notification-dot" /></Link>}
         <DropdownMenu.Root open={notificationsOpen} onOpenChange={setNotificationsOpen}>
@@ -137,11 +153,11 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
             <div className="flex items-center justify-between border-b border-line px-4 py-3"><h3>التنبيهات</h3><Badge tone={unreadNotifications ? "amber" : "neutral"}>{formatNumber(unreadNotifications)} غير مقروءة</Badge></div>
             <div className="max-h-[390px] overflow-y-auto">{state.notifications.slice(0, 8).map((notification) => <DropdownMenu.Item key={notification.id} className="dropdown-item items-start rounded-none border-b border-line px-4 py-3" onSelect={() => { setNotificationsOpen(false); router.push(notification.href); }}>
               <span className={cn("mt-1", notification.kind === "warning" ? "text-danger" : notification.kind === "review" ? "text-amber" : "text-accent")}>{notification.kind === "warning" ? <CircleAlert size={17} /> : notification.kind === "review" ? <ClipboardCheck size={17} /> : <CalendarDays size={17} />}</span>
-              <span className="min-w-0 flex-1"><span className={cn("block text-[13px]", !notification.read && "font-semibold")}>{notification.title}</span><span className="mt-0.5 block text-xs text-muted">{notification.detail}</span><span className="mt-1 block text-[11px] text-faint">{relativeTime(notification.createdAt)}</span></span>{!notification.read && <span className="mt-2 h-1.5 w-1.5 rounded-full bg-amber" />}
+              <span className="min-w-0 flex-1"><span className={cn("block text-sm", !notification.read && "font-semibold")}>{notification.title}</span><span className="mt-0.5 block text-xs text-muted">{notification.detail}</span><span className="mt-1 block text-xs text-faint">{relativeTime(notification.createdAt)}</span></span>{!notification.read && <span className="mt-2 h-1.5 w-1.5 rounded-full bg-amber" />}
             </DropdownMenu.Item>)}{!state.notifications.length && <p className="p-6 text-center text-sm text-muted">لا توجد تنبيهات.</p>}</div>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
-        <DropdownMenu.Root><DropdownMenu.Trigger asChild><button className="user-trigger"><span className="avatar">{user.initials}</span><span className="user-meta"><span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span><span className="block truncate text-[11px] leading-tight text-muted">{user.title}</span></span><ChevronDown size={14} className="shrink-0 text-muted" /></button></DropdownMenu.Trigger>
+        <DropdownMenu.Root><DropdownMenu.Trigger asChild><button className="user-trigger"><span className="avatar">{user.initials}</span><span className="user-meta"><span className="block truncate text-sm font-semibold leading-tight">{user.name}</span><span className="block truncate text-xs leading-tight text-muted">{user.title}</span></span><ChevronDown size={14} className="shrink-0 text-muted" /></button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content" align="end" sideOffset={8}>
             <div className="px-3 py-2"><p className="text-sm font-semibold">{user.name}</p><p className="text-xs text-muted" dir="ltr">{user.email}</p></div><DropdownMenu.Separator className="dropdown-separator" />
             <DropdownMenu.Item asChild><Link href="/settings?tab=organization" className="dropdown-item"><Settings size={16} />إعدادات المنظمة</Link></DropdownMenu.Item>

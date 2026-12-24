@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#190a0b" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#131417" };
 
 const themeScript = `(function(){try{var t=localStorage.getItem("akarino-theme");document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark")}catch(e){}})()`;
 
