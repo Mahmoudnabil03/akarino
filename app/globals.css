@@ -159,72 +159,73 @@ html[lang="en"] {
   --logo-color: #171110;
 }
 
-/* Dark theme: neutral charcoal surfaces, dark-red brand accents, off-white logo. */
+/* AMOLED dark theme: pure-black canvas and surfaces so OLED pixels stay off,
+   hairline borders for structure, dark-red brand accents, off-white logo. */
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #131417;
-  --surface: #1a1c20;
-  --surface-2: #212429;
-  --surface-3: #2a2e34;
-  --ink: #f1f2f4;
-  --ink-soft: #c8ccd2;
-  --muted: #99a0aa;      /* 6.5:1 on surface — WCAG AA */
-  --faint: #828892;      /* 4.9:1 on surface — WCAG AA */
+  --canvas: #000000;
+  --surface: #000000;
+  --surface-2: #0b0b0d;
+  --surface-3: #151518;
+  --ink: #f5f5f6;
+  --ink-soft: #cbcbd1;
+  --muted: #a1a1aa;      /* 8.1:1 on black - WCAG AAA */
+  --faint: #85858f;      /* 5.7:1 on black - WCAG AA */
   --deep-nile: #6b171c;
-  --deep-nile-2: #2b0e10;
+  --deep-nile-2: #190708;
   --nile-ink: #f1e9e7;
-  --lagoon: #a92228;
-  --lagoon-hover: #c02a31;
-  --accent-ink: #e8837c;
-  --pale-nile: #33201f;
-  --pale-line: #55302f;
+  --lagoon: #b0222a;
+  --lagoon-hover: #c92a33;
+  --accent-ink: #f08a82;
+  --pale-nile: #1c0d0e;
+  --pale-line: #3d1a1d;
   --approval-amber: #d99a3d;
   --amber-hover: #c9882e;
-  --amber-pale: #2c2413;
-  --amber-surface: #211c12;
-  --amber-ink: #e2b877;
-  --amber-line: #57431f;
+  --amber-pale: #1b1509;
+  --amber-surface: #0d0a05;
+  --amber-ink: #e8bf7f;
+  --amber-line: #453415;
   --on-amber: #241a05;
-  --line: #2c2f35;
-  --line-strong: #3d4148;
+  --line: #1e1e22;
+  --line-strong: #303036;
   --white: #f7f7f8;
   --on-brand: #f7f7f8;
   --on-brand-muted: #d8dbe0;
   --gold: #d9a95f;
-  --danger: #e5766e;
-  --danger-pale: #35191b;
-  --danger-line: #5a2b2c;
-  --danger-mid: #422022;
+  --danger: #ef8078;
+  --danger-pale: #240d0f;
+  --danger-line: #4a1c1e;
+  --danger-mid: #2d1113;
   --danger-strong: #7f2f2f;
-  --blue: #7ea6c0;
-  --blue-pale: #17242d;
-  --blue-line: #2a3d4a;
-  --blue-ink: #9cc0d6;
+  --blue: #85adc7;
+  --blue-pale: #0b1820;
+  --blue-line: #1e3340;
+  --blue-ink: #a3c6dc;
   --on-blue: #101c24;
-  --neutral-pale: #23262b;
-  --neutral-line: #33373d;
-  --neutral-ink: #b6bbc2;
+  --neutral-pale: #111113;
+  --neutral-line: #27272b;
+  --neutral-ink: #c2c2ca;
   --event-cancelled: #55504d;
-  --scroll: #3d4148;
-  --shadow: 0 18px 55px rgb(0 0 0 / 55%);
+  --scroll: #34343a;
+  --shadow: 0 18px 55px rgb(0 0 0 / 80%);
   --selection: #4a1a1d;
   --focus: #e0555c;
-  --sidebar: #101114;
-  --sidebar-text: #eef0f2;
-  --sidebar-muted: #a6acb5;
-  --sidebar-label: #8b919b;
-  --sidebar-border: #24262c;
-  --sidebar-hover: rgb(255 255 255 / 6%);
-  --sidebar-active: #40181b;
+  --sidebar: #000000;
+  --sidebar-text: #f1f1f3;
+  --sidebar-muted: #a8a8b2;
+  --sidebar-label: #8d8d97;
+  --sidebar-border: #1a1a1d;
+  --sidebar-hover: rgb(255 255 255 / 5%);
+  --sidebar-active: #2b0e11;
   --sidebar-active-ink: #fbe9e7;
-  --sidebar-card: rgb(255 255 255 / 4%);
-  --sidebar-card-border: rgb(255 255 255 / 10%);
+  --sidebar-card: rgb(255 255 255 / 3%);
+  --sidebar-card-border: #1f1f23;
   --sidebar-gold: #d9a95f;
-  --topbar: rgb(26 28 32 / 88%);
-  --overlay: rgb(0 0 0 / 65%);
+  --topbar: rgb(0 0 0 / 88%);
+  --overlay: rgb(0 0 0 / 72%);
   --logo-color: #f6efe8;
-  --shadow-sm: 0 2px 10px rgb(0 0 0 / 35%);
-  --shadow-md: 0 12px 35px rgb(0 0 0 / 45%);
+  --shadow-sm: 0 2px 10px rgb(0 0 0 / 60%);
+  --shadow-md: 0 12px 35px rgb(0 0 0 / 70%);
 }
 
 * { box-sizing: border-box; }
