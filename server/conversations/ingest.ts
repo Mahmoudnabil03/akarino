@@ -1,5 +1,6 @@
 import "server-only";
 import type { NormalizedIncoming } from "@/server/channels";
+import { enrichMetaContactProfile, isMetaProfileProvider } from "@/server/channels/meta/profile";
 import { createDraft } from "./drafts";
 import { audit, id, now, transact } from "@/server/db/repository";
 
@@ -50,7 +51,13 @@ export async function ingestNormalizedIncoming(event: NormalizedIncoming): Promi
     });
     return { duplicate: false, conversationId: conversation.id, messageId: message.id, aiMode: conversation.aiMode, needsDraft: conversation.aiMode === "supervised" };
   });
+  // Messenger/Instagram payloads carry no name; resolve it from the Graph profile while the
+  // draft is being prepared. Profile lookup is best-effort and never blocks message ingestion.
+  const profileLookup = !prepared.duplicate && isMetaProfileProvider(event.provider)
+    ? enrichMetaContactProfile(event.provider, event.senderId).catch(() => undefined)
+    : Promise.resolve(undefined);
   if (prepared.needsDraft && prepared.messageId) await createDraft(prepared.conversationId, prepared.messageId, "system");
+  await profileLookup;
   return { duplicate: prepared.duplicate, conversationId: prepared.conversationId, messageId: prepared.messageId };
 }
 

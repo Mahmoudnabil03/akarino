@@ -119,6 +119,25 @@ export const productEnglish: Record<string, string> = {
   "المطور": "Developer",
   "عرض كل الأخبار": "View all news",
   "أخبار العقار المصرية": "Egyptian real estate news",
+  // In-app article reader (/news/[id])
+  "الخبر": "Article",
+  "العودة إلى الأخبار": "Back to news",
+  "قراءة الخبر على الموقع الأصلي": "Read on the original site",
+  "حفظ الخبر": "Save article",
+  "المصدر:": "Source:",
+  "النص معروض من صفحة الخبر الأصلية.": "Text is shown from the original article page.",
+  "تعذر جلب نص الخبر الكامل من المصدر الآن. يمكنك قراءة الخبر على الموقع الأصلي.": "Could not fetch the full article text from the source right now. You can read it on the original site.",
+  "النص المستخرج مختصر؛ يمكنك قراءة الخبر كاملًا على الموقع الأصلي.": "The extracted text is brief; you can read the full story on the original site.",
+  // Messenger/Instagram profile name backfill
+  "تحديث الاسم من ميتا": "Refresh name from Meta",
+  "العميل غير موجود.": "Customer not found.",
+  "ليست لديك صلاحية للوصول إلى هذا العميل.": "You don't have access to this customer.",
+  "تحديث الاسم متاح لعملاء Messenger وInstagram فقط.": "Name refresh is available for Messenger and Instagram customers only.",
+  "اسم العميل محدث بالفعل.": "Customer name is already up to date.",
+  "تم تحديث اسم العميل من ميتا.": "Customer name updated from Meta.",
+  "قناة Meta غير متصلة.": "Meta channel is not connected.",
+  "تعذر جلب اسم العميل من ميتا. تأكد من صلاحيات الصفحة.": "Could not fetch the customer name from Meta. Check the Page permissions.",
+  "تعذر تحديث اسم العميل.": "Could not update the customer name.",
 
   // Demo workspace data so English mode renders seeded names, listings, messages, and drafts cleanly.
   "أحمد سامي": "Ahmed Sami",

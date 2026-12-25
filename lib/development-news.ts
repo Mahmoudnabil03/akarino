@@ -31,6 +31,60 @@ export interface NewsFeedState {
   failedPublishers: Publisher[];
 }
 
+export interface NewsArticleContent {
+  url: string;
+  // Final destination when the stored link is a Google News redirect.
+  resolvedUrl?: string;
+  paragraphs: string[];
+  fetchedAt: string;
+  state: "full" | "partial" | "unavailable";
+  reason?: "blocked" | "empty" | "network" | "unsupported";
+}
+
+// Everything the in-app reader needs; populated from the live feed or from a saved
+// bookmark snapshot when the article has aged out of the feed window.
+export interface NewsArticleSnapshot {
+  url: string;
+  headline: string;
+  sourceName?: string;
+  publishedAt?: string;
+  topic?: NewsTopic;
+  snippet?: string;
+  summary?: { ar: string; en: string };
+  location?: NewsLocation;
+  developers?: string[];
+}
+
+export const newsTopicLabels: Record<NewsTopic, { ar: string; en: string }> = {
+  launch: { ar: "إطلاق", en: "Launch" },
+  construction: { ar: "إنشاء", en: "Construction" },
+  delivery: { ar: "تسليم", en: "Delivery" },
+  policy: { ar: "سياسة", en: "Policy" },
+  market: { ar: "سوق", en: "Market" },
+  development: { ar: "تطور", en: "Development" },
+};
+
+export const newsTopicTones: Record<NewsTopic, "blue" | "green" | "amber" | "red" | "neutral"> = {
+  launch: "blue", delivery: "green", construction: "neutral", policy: "red", market: "amber", development: "neutral",
+};
+
+// Stable route id derived from the canonical article URL. Pure JS so server pages and
+// client cards compute the same id without storing anything extra.
+export function newsArticleId(url: string): string {
+  let first = 0x811c9dc5;
+  let second = 0x9e3779b9;
+  for (let index = 0; index < url.length; index += 1) {
+    const code = url.charCodeAt(index);
+    first = Math.imul(first ^ code, 0x01000193) >>> 0;
+    second = Math.imul(second ^ code, 0x85ebca6b) >>> 0;
+  }
+  return `${first.toString(36)}${second.toString(36)}`;
+}
+
+export function newsArticleHref(url: string): string {
+  return `/news/${newsArticleId(url)}`;
+}
+
 export const publishers: Record<Publisher, string> = {
   daily: "Daily News Egypt", investgate: "Invest-Gate", gazette: "Egyptian Gazette",
   mubasher: "Mubasher Egypt", amwal: "Amwal Al Ghad",

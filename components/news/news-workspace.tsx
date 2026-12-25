@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bookmark, BookmarkCheck, ExternalLink, RefreshCw, Search, TrendingUp } from "lucide-react";
 import type { DevelopmentNews, NewsFeedState, NewsTopic } from "@/lib/development-news";
-import { deriveNewsTrends, developerRegistry, publishers } from "@/lib/development-news";
+import { deriveNewsTrends, developerRegistry, newsArticleHref, newsTopicLabels, newsTopicTones, publishers } from "@/lib/development-news";
 import type { NewsBookmark } from "@/server/db/types";
 import { toggleNewsBookmarkAction } from "@/server/actions/news-bookmarks";
 import { refreshDevelopmentNewsAction } from "@/server/actions/development-news";
@@ -27,19 +28,6 @@ const tabs: Array<{ id: NewsTab; label: string }> = [
   { id: "market", label: "السوق والعروض" },
   { id: "saved", label: "المحفوظات" },
 ];
-
-const topicLabels: Record<NewsTopic, { ar: string; en: string }> = {
-  launch: { ar: "إطلاق", en: "Launch" },
-  construction: { ar: "إنشاء", en: "Construction" },
-  delivery: { ar: "تسليم", en: "Delivery" },
-  policy: { ar: "سياسة", en: "Policy" },
-  market: { ar: "سوق", en: "Market" },
-  development: { ar: "تطور", en: "Development" },
-};
-
-const topicTones: Record<NewsTopic, "blue" | "green" | "amber" | "red" | "neutral"> = {
-  launch: "blue", delivery: "green", construction: "neutral", policy: "red", market: "amber", development: "neutral",
-};
 
 export function NewsWorkspace({ feed, bookmarks, asOf, initialFilters }: {
   feed?: NewsFeedState;
@@ -114,20 +102,22 @@ export function NewsWorkspace({ feed, bookmarks, asOf, initialFilters }: {
     catch { toast("تعذر نسخ الرابط.", true); }
   }
 
-  const articleCard = (article: DevelopmentNews) => <article key={article.url} className="flex min-w-0 flex-col rounded border border-line bg-surface p-4">
+  // The headline link stretches over the whole card, so tapping anywhere opens the in-app
+  // reader; filter chips and share/save actions stay above the overlay via z-10.
+  const articleCard = (article: DevelopmentNews) => <article key={article.url} className="relative flex min-w-0 flex-col rounded border border-line bg-surface p-4 transition hover:border-line-strong hover:bg-surface-2/60">
     <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted">
       <span className="font-semibold text-ink-soft" data-no-translate>{article.sourceName ?? publishers[article.publisher]}</span>
       <span aria-hidden="true">·</span>
       <time dateTime={article.publishedAt}>{date.format(new Date(article.publishedAt))}</time>
-      <Badge tone={topicTones[article.topic]} className="ms-auto">{topicLabels[article.topic][language]}</Badge>
+      <Badge tone={newsTopicTones[article.topic]} className="ms-auto">{newsTopicLabels[article.topic][language]}</Badge>
     </div>
-    <h3 className="break-words text-sm font-semibold leading-6" dir="auto" data-no-translate>{article.headline}</h3>
+    <h3 className="break-words text-sm font-semibold leading-6"><Link href={newsArticleHref(article.url)} className="after:absolute after:inset-0 after:content-[''] hover:text-accent focus-visible:underline" dir="auto" data-no-translate>{article.headline}</Link></h3>
     <p className="mt-2 text-xs leading-6 text-muted" dir="auto" data-no-translate>{article.snippet ?? article.summary[language]}</p>
-    {(article.location || !!article.developers?.length) && <div className="mt-3 flex flex-wrap gap-1.5">
+    {(article.location || !!article.developers?.length) && <div className="relative z-10 mt-3 flex flex-wrap gap-1.5">
       {article.location && <button type="button" className="badge badge-white" title={language === "ar" ? "تصفية حسب المنطقة" : "Filter by location"} onClick={() => setLocation(article.location!.en)}>{language === "ar" ? article.location.ar : article.location.en}</button>}
       {article.developers?.map(devId => { const entry = developerRegistry.find(item => item.id === devId); return entry && <button key={devId} type="button" className="badge badge-blue" title={language === "ar" ? "تصفية حسب المطور" : "Filter by developer"} onClick={() => setDeveloper(devId)}>{language === "ar" ? entry.ar : entry.en}</button>; })}
     </div>}
-    <div className="mt-auto flex flex-wrap items-center gap-x-1 gap-y-2 pt-3 text-xs">
+    <div className="relative z-10 mt-auto flex flex-wrap items-center gap-x-1 gap-y-2 pt-3 text-xs">
       <a href={article.url} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1 px-1.5 py-1">قراءة الخبر الأصلي <ExternalLink size={13} /></a>
       <a href={`https://wa.me/?text=${encodeURIComponent(`${article.headline}\n${article.url}`)}`} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1 px-1.5 py-1">مشاركة على واتساب</a>
       <button type="button" className="link inline-flex items-center gap-1 px-1.5 py-1" onClick={() => void copyLink(article.url)}>نسخ الرابط</button>
@@ -137,14 +127,14 @@ export function NewsWorkspace({ feed, bookmarks, asOf, initialFilters }: {
     </div>
   </article>;
 
-  const bookmarkCard = (bookmark: NewsBookmark) => <article key={bookmark.id} className="flex min-w-0 flex-col rounded border border-line bg-surface p-4">
+  const bookmarkCard = (bookmark: NewsBookmark) => <article key={bookmark.id} className="relative flex min-w-0 flex-col rounded border border-line bg-surface p-4 transition hover:border-line-strong hover:bg-surface-2/60">
     <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted">
       <span className="font-semibold text-ink-soft" data-no-translate>{bookmark.sourceName || "أخبار العقار المصرية"}</span>
       <span aria-hidden="true">·</span>
       <time dateTime={bookmark.publishedAt || bookmark.createdAt}>{date.format(new Date(bookmark.publishedAt || bookmark.createdAt))}</time>
     </div>
-    <h3 className="break-words text-sm font-semibold leading-6" dir="auto" data-no-translate>{bookmark.headline}</h3>
-    <div className="mt-auto flex flex-wrap items-center gap-x-1 gap-y-2 pt-3 text-xs">
+    <h3 className="break-words text-sm font-semibold leading-6"><Link href={newsArticleHref(bookmark.url)} className="after:absolute after:inset-0 after:content-[''] hover:text-accent focus-visible:underline" dir="auto" data-no-translate>{bookmark.headline}</Link></h3>
+    <div className="relative z-10 mt-auto flex flex-wrap items-center gap-x-1 gap-y-2 pt-3 text-xs">
       <a href={bookmark.url} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1 px-1.5 py-1">قراءة الخبر الأصلي <ExternalLink size={13} /></a>
       <a href={`https://wa.me/?text=${encodeURIComponent(`${bookmark.headline}\n${bookmark.url}`)}`} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1 px-1.5 py-1">مشاركة على واتساب</a>
       <button type="button" className="link inline-flex items-center gap-1 px-1.5 py-1" onClick={() => void copyLink(bookmark.url)}>نسخ الرابط</button>
@@ -168,7 +158,7 @@ export function NewsWorkspace({ feed, bookmarks, asOf, initialFilters }: {
       <h2 className="flex items-center gap-2 text-sm font-semibold"><TrendingUp size={16} className="text-accent" />اتجاهات آخر ٧ أيام</h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {trends.locations.map(item => <button key={item.en} type="button" className="badge badge-white" onClick={() => setLocation(item.en)}>{language === "ar" ? item.ar : item.en} <span className="tabular font-semibold">{formatNumber(item.count)}</span></button>)}
-        {trends.topics.slice(0, 4).map(item => <button key={item.topic} type="button" className="badge badge-white" onClick={() => setTopic(item.topic)}>{topicLabels[item.topic][language]} <span className="tabular font-semibold">{formatNumber(item.count)}</span></button>)}
+        {trends.topics.slice(0, 4).map(item => <button key={item.topic} type="button" className="badge badge-white" onClick={() => setTopic(item.topic)}>{newsTopicLabels[item.topic][language]} <span className="tabular font-semibold">{formatNumber(item.count)}</span></button>)}
       </div>
     </section>}
 

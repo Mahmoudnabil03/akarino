@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bot, CheckCheck, CircleAlert, Clock3, Inbox as InboxIcon, ListFilter, MessageSquareText, NotebookPen, PanelRight, Pause, Play, Plus, Search, Send, UserRound, UserRoundCheck } from "lucide-react";
 import type { AppState, User } from "@/server/db/types";
+import { refreshContactProfileAction } from "@/server/actions/contact-profile";
 import { addInternalNoteAction, markConversationReadAction, regenerateDraftAction, retryMessageAnalysisAction, sendManualReplyAction, setConversationModeAction } from "@/server/actions/conversations";
+import { isPlaceholderContactName } from "@/lib/contact-names";
 import { AssignAgentControl } from "@/components/assignment/assignment-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,7 @@ export function InboxWorkspace({ state, initialConversationId, openSimulator, us
   const [simulatorOpen, setSimulatorOpen] = useState(user.role === "admin" && Boolean(openSimulator)); const [simulatorCurrent, setSimulatorCurrent] = useState(false);
   const [mobileList, setMobileList] = useState(false); const [mobileContext, setMobileContext] = useState(false); const [showManual, setShowManual] = useState(false);
   const marked = useRef(new Set<string>());
+  const profileAttempts = useRef(new Set<string>());
   // Never substitute another customer while a newly selected conversation is loading.
   const selected = state.conversations.find((item) => item.id === selectedId);
   const contact = state.contacts.find((item) => item.id === selected?.contactId);
@@ -43,6 +46,16 @@ export function InboxWorkspace({ state, initialConversationId, openSimulator, us
       marked.current.add(selected.id); void markConversationReadAction(selected.id).then(() => router.refresh());
     }
   }, [selected, router]);
+
+  // Contacts created from Messenger/Instagram webhooks start with a placeholder name.
+  // Try once per opened conversation to backfill the real profile name from Meta.
+  useEffect(() => {
+    if (!selected || !contact || !isPlaceholderContactName(contact.name)) return;
+    if (selected.provider !== "messenger" && selected.provider !== "instagram") return;
+    if (profileAttempts.current.has(contact.id)) return;
+    profileAttempts.current.add(contact.id);
+    void refreshContactProfileAction(contact.id).then((result) => { if (result.ok) router.refresh(); }).catch(() => undefined);
+  }, [selected, contact, router]);
 
   const filtered = useMemo(() => state.conversations.filter((conversation) => {
     const contact = state.contacts.find((item) => item.id === conversation.contactId);
