@@ -2,18 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { simulatorInputSchema } from "@/lib/validation/schemas";
-import { redactPersonalData } from "@/lib/security/redact";
 import { decryptToken } from "@/lib/encryption/token";
 import { createDraft } from "@/server/conversations/drafts";
 import { retryMessageAutomation } from "@/server/conversations/automation";
 import { synchronizeGoogleAppointment } from "@/server/calendar/google";
 import { providerCapability, replyWindowState } from "@/server/ai/guardrails/policies";
+import { captureManualReplyLearning, createLearningCandidate, recordLearningSignal, signalKindForStage } from "@/server/ai/learning";
 import { requireUser } from "@/server/auth/session";
 import { ASSIGN_DENIED_MESSAGE, appendAssignmentHistory, assertConversationAccess, canAssignRecords } from "@/server/auth/access";
 import { getChannelAdapter } from "@/server/channels";
 import type { OutboundRequest, OutboundResult } from "@/server/channels";
 import { audit, id, now, readStore, requireRecord, transact } from "@/server/db/repository";
-import type { StoreData } from "@/server/db/types";
+import type { RejectionReasonCode, StoreData } from "@/server/db/types";
+import { rejectionReasons } from "@/lib/rejection-reasons";
 import { actionError, actionOk, type ActionResult } from "./result";
 
 function refresh(): void {
@@ -121,6 +122,7 @@ export async function acceptStageSuggestionAction(draftId: string): Promise<Acti
       automation.stageDecision = "applied";
       automation.stageChangedAt = now();
       automation.stageResolvedBy = user.id;
+      recordLearningSignal(store, { kind: signalKindForStage(lead.qualification), leadId: lead.id, conversationId: lead.conversationId, sourceMessageId: draft.sourceMessageId, sourceDraftId: draft.id, value: lead.qualification, actorId: user.id });
       audit(store, { actorId: user.id, action: "ai.stage_changed", entityType: "lead", entityId: lead.id,
         metadata: { old, new: lead.qualification, sourceMessageId: draft.sourceMessageId, confidence: automation.confidence, acceptedBy: user.id } });
     });
@@ -167,6 +169,7 @@ export async function undoAutomaticStageAction(draftId: string): Promise<ActionR
       lead.updatedAt = now();
       automation.stageDecision = "undone";
       automation.stageResolvedBy = user.id;
+      recordLearningSignal(store, { kind: signalKindForStage(lead.qualification), leadId: lead.id, conversationId: lead.conversationId, sourceMessageId: draft.sourceMessageId, sourceDraftId: draft.id, value: lead.qualification, metadata: { undone: true }, actorId: user.id });
       audit(store, { actorId: user.id, action: "ai.stage_undone", entityType: "lead", entityId: lead.id,
         metadata: { from: automation.stage, to: automation.previousStage, sourceMessageId: draft.sourceMessageId } });
     });
@@ -266,7 +269,17 @@ export async function approveDraftAction(draftId: string, finalText: string): Pr
       provider = conversation.provider;
       store.feedback.unshift({ id: id("feedback"), organizationId: store.organization.id, draftId: draft.id, action: draft.reviewerAction, originalText: draft.text, finalText: finalText.trim(), context: { intent: draft.intent, provider: conversation.provider, listingIds: draft.listingIds }, createdAt: now() });
       if (draft.reviewerAction === "edited") {
-        store.knowledge.unshift({ id: id("knowledge"), organizationId: store.organization.id, kind: "lesson", title: `تصحيح مقترح: ${draft.intent}`, content: redactPersonalData(`المسودة الأصلية:\n${draft.text}\n\nالرد الذي اعتمده المراجع:\n${finalText.trim()}`), status: "proposed", sourceDraftId: draft.id, createdBy: user.id, createdAt: now(), updatedAt: now() });
+        // Shared learning-candidate helper: redacts PII, dedupes, and stays `proposed` until an admin approves.
+        createLearningCandidate(store, {
+          kind: "lesson",
+          title: `تصحيح مقترح: ${draft.intent}`,
+          content: `المسودة الأصلية:\n${draft.text}\n\nالرد الذي اعتمده المراجع:\n${finalText.trim()}`,
+          source: "draft_edit",
+          actorId: user.id,
+          conversationId: conversation.id,
+          sourceMessageId: draft.sourceMessageId,
+          sourceDraftId: draft.id,
+        });
       }
       const lead = store.leads.find((item) => item.conversationId === conversation.id);
       if (lead) {
@@ -315,9 +328,12 @@ async function finalizeOutbound(messageId: string, draftId: string | undefined, 
   });
 }
 
-export async function rejectDraftAction(draftId: string): Promise<ActionResult> {
+export async function rejectDraftAction(draftId: string, feedback?: { reasonCode?: RejectionReasonCode; reasonNote?: string; correctedReply?: string }): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    if (feedback?.reasonCode && !rejectionReasons.includes(feedback.reasonCode)) throw new Error("سبب الرفض غير صالح.");
+    const reasonNote = feedback?.reasonNote?.trim().slice(0, 500) || undefined;
+    const correctedReply = feedback?.correctedReply?.trim().slice(0, 4000) || undefined;
     await transact((store) => {
       const draft = requireRecord(store.drafts.find((item) => item.id === draftId), "المسودة");
       if (draft.status !== "pending") throw new Error("يمكن رفض المسودات قيد المراجعة فقط.");
@@ -325,10 +341,24 @@ export async function rejectDraftAction(draftId: string): Promise<ActionResult> 
       const conversation = requireRecord(store.conversations.find((item) => item.id === draft.conversationId), "المحادثة");
       assertConversationAccess(user, conversation);
       conversation.status = "open";
-      store.feedback.unshift({ id: id("feedback"), organizationId: store.organization.id, draftId, action: "rejected", originalText: draft.text, context: { intent: draft.intent, provider: conversation.provider, listingIds: draft.listingIds }, createdAt: now() });
-      audit(store, { actorId: user.id, action: "reply.rejected", entityType: "reply_draft", entityId: draft.id, metadata: { conversationId: conversation.id } });
+      store.feedback.unshift({ id: id("feedback"), organizationId: store.organization.id, draftId, action: "rejected", originalText: draft.text, context: { intent: draft.intent, provider: conversation.provider, listingIds: draft.listingIds }, reasonCode: feedback?.reasonCode, reasonNote, createdAt: now() });
+      // A corrected reply supplied by the reviewer becomes a proposed lesson; a bare rejection
+      // (reason or no reason) never creates prompt-usable content.
+      if (correctedReply) {
+        createLearningCandidate(store, {
+          kind: "lesson",
+          title: `تصحيح بعد رفض: ${draft.intent}`,
+          content: `المسودة المرفوضة:\n${draft.text}\n\nالرد الصحيح الذي كتبه المراجع:\n${correctedReply}${reasonNote ? `\n\nملاحظة المراجع:\n${reasonNote}` : ""}`,
+          source: "rejection_correction",
+          actorId: user.id,
+          conversationId: conversation.id,
+          sourceMessageId: draft.sourceMessageId,
+          sourceDraftId: draft.id,
+        });
+      }
+      audit(store, { actorId: user.id, action: "reply.rejected", entityType: "reply_draft", entityId: draft.id, metadata: { conversationId: conversation.id, reasonCode: feedback?.reasonCode, corrected: Boolean(correctedReply) } });
     });
-    refresh(); return actionOk("تم رفض المسودة. يمكنك كتابة رد يدوي أو توليد مسودة جديدة.");
+    refresh(); return actionOk(correctedReply ? "تم رفض المسودة وحُفظ التصحيح كمقترح درس بانتظار الاعتماد." : "تم رفض المسودة. يمكنك كتابة رد يدوي أو توليد مسودة جديدة.");
   } catch (error) { return actionError(error); }
 }
 
@@ -374,6 +404,11 @@ export async function sendManualReplyAction(conversationId: string, text: string
     }
     const result = await getChannelAdapter(request.provider).send(request);
     await finalizeOutbound(outboundId, undefined, user.id, result);
+    // Learning loop: a successfully sent manual reply becomes one proposed example candidate.
+    // Failed/uncertain sends are never captured, and capture must never fail the send.
+    if (result.state === "sent") {
+      try { await captureManualReplyLearning(conversationId, outboundId, user.id); } catch { /* The reply is already sent; learning capture is best-effort. */ }
+    }
     refresh();
     return result.state === "sent" ? actionOk("تم إرسال ردك اليدوي.") : { ok: false, message: result.state === "uncertain" ? "حالة التسليم غير مؤكدة؛ تحقق من القناة قبل أي محاولة أخرى." : `فشل الإرسال: ${result.error}` };
   } catch (error) { return actionError(error); }

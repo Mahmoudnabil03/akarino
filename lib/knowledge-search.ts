@@ -15,14 +15,18 @@ export function searchKnowledge(entries: KnowledgeEntry[], query: string): Knowl
   });
 }
 
+/** Keyword score of one entry against a query (title hits weigh more than content hits). */
+export function keywordKnowledgeScore(entry: KnowledgeEntry, query: string): number {
+  const words = [...new Set(normalizeKnowledgeText(query).split(/\s+/).filter(word => word.length >= 3))];
+  if (!words.length) return 0;
+  const title = normalizeKnowledgeText(entry.title); const content = normalizeKnowledgeText(entry.content);
+  return words.reduce((sum, word) => sum + (title.includes(word) ? 3 : content.includes(word) ? 1 : 0), 0);
+}
+
 /** Select relevant, approved knowledge for a single customer message. */
 export function relevantKnowledge(entries: KnowledgeEntry[], message: string, asOf: string, limit = 6): KnowledgeEntry[] {
-  const words = [...new Set(normalizeKnowledgeText(message).split(/\s+/).filter(word => word.length >= 3))];
   return entries.filter(entry => entry.status === "approved" && (!entry.expiresAt || Date.parse(entry.expiresAt) > Date.parse(asOf)))
-    .map(entry => {
-      const title = normalizeKnowledgeText(entry.title); const content = normalizeKnowledgeText(entry.content);
-      const score = words.reduce((sum, word) => sum + (title.includes(word) ? 3 : content.includes(word) ? 1 : 0), 0);
-      return { entry, score };
-    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score || b.entry.updatedAt.localeCompare(a.entry.updatedAt))
+    .map(entry => ({ entry, score: keywordKnowledgeScore(entry, message) }))
+    .filter(item => item.score > 0).sort((a, b) => b.score - a.score || b.entry.updatedAt.localeCompare(a.entry.updatedAt))
     .slice(0, limit).map(item => item.entry);
 }

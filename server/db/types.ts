@@ -228,6 +228,9 @@ export interface ReplyDraft {
   reviewerId?: string;
   reviewedAt?: string;
   failureReason?: string;
+  // True when the deterministic fallback produced this draft (model unavailable or output invalid).
+  // Feeds the fallback-rate metric in AI Studio; absent on legacy drafts (treated as false).
+  modelFallback?: boolean;
   // Structured analysis persisted for automation. Initial drafts receive it from the same
   // model call that wrote the reply; retries backfill it through the standalone analyzer.
   analysis?: import("@/lib/validation/schemas").MessageAnalysis;
@@ -248,15 +251,42 @@ export interface ReplyDraft {
   createdAt: string;
 }
 
+export type RejectionReasonCode = "wrong_price" | "wrong_listing" | "wrong_tone" | "missed_intent" | "too_long" | "other";
+
 export interface FeedbackEvent {
   id: string;
   organizationId: string;
+  // Empty for manual-reply feedback, which is not tied to a draft.
   draftId: string;
-  action: "approved" | "edited" | "rejected";
+  action: "approved" | "edited" | "rejected" | "manual";
   originalText: string;
   finalText?: string;
   context: { intent: string; provider: Provider; listingIds: string[] };
+  // Manual-reply capture: links the event to the conversation and the exact messages involved.
+  conversationId?: string;
+  sourceMessageId?: string;
+  outboundMessageId?: string;
+  // Structured rejection feedback collected in the review UI (optional, backward compatible).
+  reasonCode?: RejectionReasonCode;
+  reasonNote?: string;
   createdAt: string;
+}
+
+export type LearningSignalKind = "stage_won" | "stage_lost" | "stage_changed" | "appointment_completed" | "office_visit_completed";
+
+/** Outcome-based learning signal. Never prompt-usable by itself; may seed proposed lessons after admin review. */
+export interface LearningSignal {
+  id: string;
+  organizationId: string;
+  kind: LearningSignalKind;
+  leadId: string;
+  conversationId?: string;
+  sourceMessageId?: string;
+  sourceDraftId?: string;
+  value?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+  createdBy: string;
 }
 
 export interface Appointment {
@@ -307,6 +337,8 @@ export interface CalendarConnection {
   youtubeChannelId?: string;
 }
 
+export type KnowledgeSource = "manual" | "draft_edit" | "manual_reply" | "rejection_correction" | "outcome";
+
 export interface KnowledgeEntry {
   id: string;
   organizationId: string;
@@ -315,6 +347,14 @@ export interface KnowledgeEntry {
   content: string;
   status: KnowledgeStatus;
   sourceDraftId?: string;
+  // Learning-loop provenance: where an auto-generated candidate came from, and the bounded
+  // embedding used for semantic retrieval. Entries are only prompt-usable when `status` is approved.
+  source?: KnowledgeSource;
+  sourceConversationId?: string;
+  sourceMessageId?: string;
+  embedding?: number[];
+  embeddingModel?: string;
+  contentHash?: string;
   expiresAt?: string;
   approvedAt?: string;
   previousVersionId?: string;
@@ -353,6 +393,11 @@ export interface EvaluationRun {
   status: "passed" | "failed";
   score: number;
   results: EvaluationResult[];
+  // Deterministic runs exercise the rule-based fallback; live runs call the real model with the
+  // version's playbook and knowledge snapshot. Absent on legacy rows (treated as deterministic).
+  mode?: "deterministic" | "live";
+  model?: string;
+  durationMs?: number;
   createdAt: string;
 }
 
@@ -429,6 +474,7 @@ export interface AppState {
   notifications: AppNotification[];
   automation: { globalEnabled: boolean; rules: AutomationRule[] };
   developmentNews?: import("@/lib/development-news").NewsFeedState;
+  learningSignals?: LearningSignal[];
 }
 
 export interface WebhookEventRecord {

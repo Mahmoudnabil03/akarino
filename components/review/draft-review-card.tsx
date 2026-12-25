@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, Building2, Check, CircleAlert, PencilLine, RotateCcw, Send, ShieldAlert, UserRoundCheck } from "lucide-react";
-import type { AppState, ReplyDraft } from "@/server/db/types";
+import type { AppState, RejectionReasonCode, ReplyDraft } from "@/server/db/types";
+import { rejectionReasonLabels, rejectionReasons } from "@/lib/rejection-reasons";
 import {
   acceptStageSuggestionAction, approveDraftAction, rejectDraftAction, rejectStageSuggestionAction,
   retryMessageAnalysisAction, setConversationModeAction, undoAutomaticBookingAction, undoAutomaticStageAction,
@@ -23,6 +24,12 @@ const appointmentSyncLabels: Record<string, string> = {
 export function DraftReviewCard({ draft, state, takeover = true, onDone }: { draft: ReplyDraft; state: AppState; takeover?: boolean; onDone?: () => void }) {
   const router = useRouter(); const { toast } = useToast();
   const [text, setText] = useState(draft.finalText || draft.text); const [busy, setBusy] = useState("");
+  // Optional structured rejection feedback: reason, note, and an optional corrected reply that
+  // becomes a proposed lesson. Plain rejection (no reason) stays exactly as before.
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [reasonCode, setReasonCode] = useState<RejectionReasonCode | "">("");
+  const [reasonNote, setReasonNote] = useState("");
+  const [correctedReply, setCorrectedReply] = useState("");
   const listings = draft.listingIds.map((id) => state.listings.find((item) => item.id === id)).filter(Boolean);
   const edited = text.trim() !== draft.text;
   const pending = draft.status === "pending";
@@ -75,7 +82,28 @@ export function DraftReviewCard({ draft, state, takeover = true, onDone }: { dra
       <label htmlFor={`draft-${draft.id}`} className="sr-only">نص المسودة</label><textarea id={`draft-${draft.id}`} className="field min-h-[120px] bg-surface leading-7" value={text} onChange={(event) => setText(event.target.value)} disabled={!pending || busy !== ""} dir="auto" />
       <div className="mt-1 flex justify-between text-xs text-muted"><span>{edited ? "تم تعديل النص؛ سيُحفظ التصحيح كدرس مقترح." : "اعتمد النص كما هو أو عدّله قبل الإرسال."}</span><span className="tabular">{formatNumber(text.length)} / ٤٠٠٠</span></div>
       {draft.failureReason && <p className="mt-3 flex items-start gap-2 rounded bg-danger-pale p-3 text-xs text-danger"><CircleAlert size={16} />{draft.failureReason}</p>}
-      {pending && <div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => run("approve", () => approveDraftAction(draft.id, text))} loading={busy === "approve"} disabled={!text.trim() || busy !== ""}><Check size={16} />{edited ? "تعديل وإرسال" : "اعتماد وإرسال"}<Send size={14} /></Button><Button variant="secondary" onClick={() => run("reject", () => rejectDraftAction(draft.id))} loading={busy === "reject"} disabled={busy !== ""}><Ban size={15} />رفض المسودة</Button>{takeover && <Button variant="ghost" onClick={() => run("takeover", () => setConversationModeAction(draft.conversationId, "human"))} loading={busy === "takeover"} disabled={busy !== ""}><UserRoundCheck size={16} />تولي المحادثة</Button>}</div>}
+      {pending && <div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => run("approve", () => approveDraftAction(draft.id, text))} loading={busy === "approve"} disabled={!text.trim() || busy !== ""}><Check size={16} />{edited ? "تعديل وإرسال" : "اعتماد وإرسال"}<Send size={14} /></Button><Button variant="secondary" onClick={() => setRejectOpen((current) => !current)} disabled={busy !== ""} aria-expanded={rejectOpen}><Ban size={15} />رفض المسودة</Button>{takeover && <Button variant="ghost" onClick={() => run("takeover", () => setConversationModeAction(draft.conversationId, "human"))} loading={busy === "takeover"} disabled={busy !== ""}><UserRoundCheck size={16} />تولي المحادثة</Button>}</div>}
+      {pending && rejectOpen && <div className="mt-3 rounded-md border border-line bg-surface-2 p-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block"><span className="field-label">سبب الرفض (اختياري)</span>
+            <select className="field min-h-[38px] text-sm" value={reasonCode} onChange={(event) => setReasonCode(event.target.value as RejectionReasonCode | "")}>
+              <option value="">بدون سبب محدد</option>
+              {rejectionReasons.map((code) => <option key={code} value={code}>{rejectionReasonLabels[code]}</option>)}
+            </select>
+          </label>
+          <label className="block"><span className="field-label">ملاحظة للمراجعين (اختياري)</span>
+            <input className="field min-h-[38px] text-sm" maxLength={500} value={reasonNote} onChange={(event) => setReasonNote(event.target.value)} />
+          </label>
+        </div>
+        <label className="mt-3 block"><span className="field-label">الرد الصحيح (اختياري)</span>
+          <textarea className="field min-h-[80px] text-sm" maxLength={4000} value={correctedReply} onChange={(event) => setCorrectedReply(event.target.value)} placeholder="اكتب الرد الصحيح الذي كان يجب إرساله…" dir="auto" />
+          <span className="field-hint">سيُحفظ التصحيح كمقترح درس بانتظار اعتماد المدير.</span>
+        </label>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => void run("reject", () => rejectDraftAction(draft.id, { reasonCode: reasonCode || undefined, reasonNote: reasonNote.trim() || undefined, correctedReply: correctedReply.trim() || undefined }))} loading={busy === "reject"} disabled={busy !== ""}><Ban size={14} />تأكيد الرفض</Button>
+          <Button variant="ghost" size="sm" onClick={() => setRejectOpen(false)} disabled={busy !== ""}>إلغاء</Button>
+        </div>
+      </div>}
       {!pending && draft.reviewerId && <p className="mt-3 text-xs text-muted">راجعها {state.users.find((user) => user.id === draft.reviewerId)?.name || "عضو الفريق"} {draft.reviewedAt ? relativeTime(draft.reviewedAt) : ""}{draft.reviewerAction === "edited" ? " · عُدّلت قبل الإرسال" : ""}</p>}
     </div>
   </section></LocalizedTree>;

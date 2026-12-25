@@ -1,5 +1,6 @@
 import "server-only";
 import { analyzeMessage, normalizeAnalysis } from "@/server/ai/message-analysis";
+import { recordLearningSignal, signalKindForStage } from "@/server/ai/learning";
 import { modelRuntimeAvailable } from "@/server/ai/workers-model";
 import { decideStageProposal } from "@/lib/lead-stage-decisions";
 import { officeAgentConflict } from "@/lib/office-reminders";
@@ -134,6 +135,7 @@ export async function processMessageAutomation(draftId: string): Promise<Automat
       currentLead.qualification = analysis.suggested_stage;
       currentLead.updatedAt = now();
       automation.stageChangedAt = currentLead.updatedAt;
+      recordLearningSignal(store, { kind: signalKindForStage(currentLead.qualification), leadId: lead.id, conversationId: conversation.id, sourceMessageId: source.id, sourceDraftId: draft.id, value: currentLead.qualification, metadata: { automatic: true }, actorId: "system" });
       audit(store, { actorId: "system", action: "ai.stage_changed", entityType: "lead", entityId: lead.id,
         metadata: { old, new: currentLead.qualification, sourceMessageId: source.id, confidence: analysis.confidence } });
     }

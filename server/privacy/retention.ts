@@ -37,12 +37,16 @@ export async function runRetention(): Promise<RetentionResult> {
     const messageCount = store.messages.filter((item) => conversationIds.has(item.conversationId)).length;
     store.messages = store.messages.filter((item) => !conversationIds.has(item.conversationId));
     store.drafts = store.drafts.filter((item) => !conversationIds.has(item.conversationId));
-    store.feedback = store.feedback.filter((item) => !draftIds.has(item.draftId));
+    // Draft-linked and conversation-linked (manual-reply) feedback both leave with the customer.
+    store.feedback = store.feedback.filter((item) => !draftIds.has(item.draftId) && !(item.conversationId && conversationIds.has(item.conversationId)));
     result.conversationsRemoved = conversationIds.size;
     result.messagesRemoved = messageCount;
+    const expiredLeadIds = new Set(store.leads.filter((item) => expiredContactIds.has(item.contactId)).map((item) => item.id));
     store.conversations = store.conversations.filter((item) => !conversationIds.has(item.id));
     store.leads = store.leads.filter((item) => !expiredContactIds.has(item.contactId));
     store.appointments = store.appointments.filter((item) => !expiredContactIds.has(item.contactId));
+    // Outcome learning signals tied to the removed leads/conversations are deleted too.
+    store.learningSignals = (store.learningSignals || []).filter((item) => !expiredLeadIds.has(item.leadId) && !(item.conversationId && conversationIds.has(item.conversationId)));
     result.contactsRemoved = store.contacts.filter((item) => expiredContactIds.has(item.id)).length;
     store.contacts = store.contacts.filter((item) => !expiredContactIds.has(item.id));
     const beforeWebhookCount = store.secrets.webhookEvents.length;

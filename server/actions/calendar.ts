@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { appointmentInputSchema } from "@/lib/validation/schemas";
+import { recordLearningSignal, signalKindForStage } from "@/server/ai/learning";
 import { requireUser } from "@/server/auth/session";
 import { findAppointmentConflict, validateAppointmentWindow } from "@/server/calendar/conflicts";
 import { synchronizeGoogleAppointment } from "@/server/calendar/google";
@@ -44,7 +45,11 @@ export async function saveAppointmentAction(input: unknown, appointmentId?: stri
       const appointment = { id: id("apt"), organizationId: store.organization.id, ...values, timezone: store.organization.timezone, status: "confirmed" as const, syncStatus: "pending" as const, createdAt: now(), updatedAt: now() };
       store.appointments.unshift(appointment);
       const lead = store.leads.find((item) => item.conversationId === values.conversationId || item.contactId === values.contactId);
-      if (lead) { lead.qualification = "viewing"; lead.updatedAt = now(); }
+      if (lead) {
+        const previousStage = lead.qualification;
+        lead.qualification = "viewing"; lead.updatedAt = now();
+        if (previousStage !== "viewing") recordLearningSignal(store, { kind: signalKindForStage("viewing"), leadId: lead.id, conversationId: lead.conversationId, value: "viewing", metadata: { previousStage, appointmentId: appointment.id }, actorId: user.id });
+      }
       store.notifications.unshift({ id: id("notice"), organizationId: store.organization.id, title: "تم تأكيد معاينة جديدة", detail: `${listing.title} — ${new Date(values.start).toLocaleString("ar-EG")}`, kind: "appointment", href: `/calendar?appointment=${appointment.id}`, read: false, createdAt: now() });
       audit(store, { actorId: user.id, action: "appointment.confirmed", entityType: "appointment", entityId: appointment.id, metadata: { start: values.start, agentId: values.agentId, listingId: values.listingId } });
       return appointment.id;
@@ -70,6 +75,10 @@ export async function setAppointmentStatusAction(appointmentId: string, status: 
         if (conflict) throw new Error("لا يمكن تأكيد المعاينة بسبب تعارض مع موعد آخر.");
       }
       appointment.status = status; appointment.syncStatus = "pending"; appointment.updatedAt = now(); appointment.syncError = undefined;
+      if (status === "completed") {
+        const lead = store.leads.find((item) => item.contactId === appointment.contactId || item.conversationId === appointment.conversationId);
+        if (lead) recordLearningSignal(store, { kind: "appointment_completed", leadId: lead.id, conversationId: appointment.conversationId, value: appointment.listingId, metadata: { appointmentId: appointment.id }, actorId: user.id });
+      }
       audit(store, { actorId: user.id, action: `appointment.${status}`, entityType: "appointment", entityId: appointmentId, metadata: {} });
     });
     const sync = await synchronizeGoogleAppointment(appointmentId);

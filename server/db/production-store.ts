@@ -40,6 +40,7 @@ export function createProductionStore(): StoreData {
       { provider: "all", intent: "PROPERTY_SEARCH", enabled: false },
       { provider: "all", intent: "INITIAL_QUALIFICATION", enabled: false },
     ] },
+    learningSignals: [],
   };
   return { ...state, secrets: { meta: {}, google: {}, webhookEvents: [] } };
 }

@@ -122,6 +122,11 @@ function dynamicEnglish(value: string): string {
     [/^([0-9٠-٩۰-۹,٬]+)\s+من\s+([0-9٠-٩۰-۹,٬]+)\s+قرارات?$/i, "$1 of $2 decisions"],
     [/^([0-9٠-٩۰-۹,٬]+)\s*د$/i, "$1 min"],
     [/^([0-9٠-٩۰-۹,٬]+)\s*س$/i, "$1 hr"],
+    // AI learning loop toasts (dynamic frames the phrase dictionary cannot compose).
+    [/^اقتُرح\s+([0-9٠-٩]+)\s+درسًا من المكسبات بانتظار اعتمادك\.?$/i, "$1 proposed lessons from wins await your approval."],
+    [/^حُدّثت تضمينات\s+([0-9٠-٩]+)\s+عنصرًا\.?$/i, "Refreshed embeddings for $1 entries."],
+    [/^اكتمل التقييم الحي بدرجة\s+([0-9٠-٩]+)٪\s*على النموذج\s+(.+)$/i, "Live evaluation completed at $1% on model $2"],
+    [/^اكتمل التقييم الحي بدرجة\s+([0-9٠-٩]+)٪\s*— أقل من ٩٠٪\s*المطلوبة للتفعيل\.?$/i, "Live evaluation completed at $1% — below the 90% required for activation."],
   ];
   for (const [pattern, replacement] of exactDynamic) {
     if (pattern.test(text)) return latinDigits(text.replace(pattern, replacement));

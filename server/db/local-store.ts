@@ -22,6 +22,7 @@ export async function readLocalStore(): Promise<StoreData> {
     const parsed = JSON.parse(raw) as StoreData;
     parsed.secrets ||= { meta: {}, google: {}, webhookEvents: [] };
     parsed.secrets.meta ||= {}; parsed.secrets.google ||= {}; parsed.secrets.webhookEvents ||= []; parsed.secrets.unansweredAlerts ||= []; parsed.secrets.capiEvents ||= [];
+    parsed.learningSignals ||= [];
     return parsed;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -47,7 +48,8 @@ export async function transactLocal<T>(mutation: (store: StoreData) => T | Promi
 }
 
 export function publicState(store: StoreData): AppState {
-  const publicState: Partial<StoreData> = { ...store };
+  // Embedding vectors are server-side only; the UI never needs them and the payload stays small.
+  const publicState: Partial<StoreData> = { ...store, knowledge: store.knowledge.map(({ embedding: _embedding, ...entry }) => { void _embedding; return entry; }) };
   delete publicState.secrets;
   return structuredClone(publicState) as AppState;
 }

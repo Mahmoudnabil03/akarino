@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ACCESS_DENIED_MESSAGE, ASSIGN_DENIED_MESSAGE, assertConversationAccess, canAssignRecords, canMutateConversation, canMutateLead } from "@/server/auth/access";
+import { recordLearningSignal, signalKindForStage } from "@/server/ai/learning";
 import { requireUser } from "@/server/auth/session";
 import { audit, id, now, requireRecord, transact } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
@@ -92,7 +93,11 @@ export async function updateLeadAction(leadId: string, input: unknown): Promise<
       }
       const { assigneeId: _ignored, ...leadFields } = values;
       void _ignored;
+      const previousStage = lead.qualification;
       Object.assign(lead, leadFields, { updatedAt: now() });
+      if (lead.qualification !== previousStage) {
+        recordLearningSignal(store, { kind: signalKindForStage(lead.qualification), leadId: lead.id, conversationId: lead.conversationId, value: lead.qualification, metadata: { previousStage }, actorId: user.id });
+      }
       if (canAssignRecords(user) && requestedAssignee !== currentAssignee) {
         const timestamp = now();
         if (!requestedAssignee) {
@@ -127,13 +132,17 @@ export async function deleteContactDataAction(contactId: string, confirmation: s
       if (confirmation !== contact.name) throw new Error("اكتب اسم العميل كاملًا لتأكيد حذف بياناته.");
       const conversationIds = store.conversations.filter((item) => item.contactId === contactId).map((item) => item.id);
       const draftIds = store.drafts.filter((item) => conversationIds.includes(item.conversationId)).map((item) => item.id);
+      const leadIds = new Set(store.leads.filter((item) => item.contactId === contactId).map((item) => item.id));
       store.messages = store.messages.filter((item) => !conversationIds.includes(item.conversationId));
       store.drafts = store.drafts.filter((item) => !conversationIds.includes(item.conversationId));
-      store.feedback = store.feedback.filter((item) => !draftIds.includes(item.draftId));
+      // Draft-linked feedback and conversation-linked manual feedback both go with the deletion.
+      store.feedback = store.feedback.filter((item) => !draftIds.includes(item.draftId) && !(item.conversationId && conversationIds.includes(item.conversationId)));
       store.conversations = store.conversations.filter((item) => !conversationIds.includes(item.id));
       store.leads = store.leads.filter((item) => item.contactId !== contactId);
       store.appointments = store.appointments.filter((item) => item.contactId !== contactId);
       store.contacts = store.contacts.filter((item) => item.id !== contactId);
+      // Outcome signals referencing the deleted lead or conversation are removed with the data.
+      store.learningSignals = (store.learningSignals || []).filter((item) => !leadIds.has(item.leadId) && !(item.conversationId && conversationIds.includes(item.conversationId)));
       audit(store, { actorId: user.id, action: "privacy.contact_data_deleted", entityType: "contact", entityId: contactId, metadata: { conversationsRemoved: conversationIds.length } });
     });
     revalidatePath("/", "layout"); return actionOk("حُذفت رسائل العميل وملفاته ومواعيده، وحُوفظ على سجل تدقيق غير شخصي للعملية.");

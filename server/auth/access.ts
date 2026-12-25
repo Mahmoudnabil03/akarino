@@ -121,7 +121,11 @@ export function scopeState(state: AppState, user: User): AppState {
   scoped.messages = scoped.messages.filter((item) => conversationIds.has(item.conversationId));
   scoped.drafts = scoped.drafts.filter((item) => conversationIds.has(item.conversationId));
   const draftIds = new Set(scoped.drafts.map((item) => item.id));
-  scoped.feedback = scoped.feedback.filter((item) => draftIds.has(item.draftId));
+  // Draft-linked feedback follows the draft; manual-reply feedback follows its conversation.
+  scoped.feedback = scoped.feedback.filter((item) => draftIds.has(item.draftId) || Boolean(item.conversationId && conversationIds.has(item.conversationId)));
+  // Outcome signals are only visible for leads the user can see.
+  const visibleLeadIds = new Set(scoped.leads.map((item) => item.id));
+  scoped.learningSignals = scoped.learningSignals?.filter((item) => visibleLeadIds.has(item.leadId));
 
   const visibleContactIds = new Set<string>();
   conversations.forEach((item) => visibleContactIds.add(item.contactId));

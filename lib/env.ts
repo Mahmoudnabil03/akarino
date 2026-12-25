@@ -44,6 +44,10 @@ export const env = {
   organizationPhone: process.env.ORGANIZATION_PHONE || "",
   organizationEmail: process.env.ORGANIZATION_EMAIL || "",
   retentionJobEnabled: process.env.RETENTION_JOB_ENABLED === "true",
+  // Learning-loop feature flags. Semantic retrieval and live-model evaluation can be disabled
+  // independently; both also require a Workers AI binding at runtime and fall back safely.
+  aiSemanticRetrieval: process.env.AI_SEMANTIC_RETRIEVAL !== "false",
+  aiLiveEvaluation: process.env.AI_LIVE_EVALUATION !== "false",
   firebaseApiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "",
   firebaseAuthDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "",

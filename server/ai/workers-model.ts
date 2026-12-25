@@ -63,6 +63,39 @@ export function modelRuntimeAvailable(): boolean {
   return getRuntime() !== null;
 }
 
+/** The reply model that would be used in this runtime (for evaluation-run records). */
+export function activeModelName(): string {
+  return getRuntime()?.model || DEFAULT_WORKERS_MODEL;
+}
+
+/** Multilingual (Arabic + English) embedding model used for semantic knowledge retrieval. */
+export const EMBEDDING_MODEL = "@cf/baai/bge-m3";
+
+/**
+ * Embed a batch of texts. Returns one vector per input, or null when the binding is
+ * unavailable or the call fails — callers must fall back to keyword retrieval.
+ */
+export async function embedTexts(texts: string[], timeoutMs = 12000): Promise<number[][] | null> {
+  const runtime = getRuntime();
+  if (!runtime || !texts.length) return null;
+  try {
+    const result = await withTimeout(runtime.ai.run(EMBEDDING_MODEL, { text: texts }), timeoutMs);
+    // bge-m3 returns `{ shape: [count, dimensions], data: number[][] }`; some runtimes unwrap to `data`.
+    const value = result as { data?: unknown } | unknown;
+    const vectors = Array.isArray(value) ? value : (value as { data?: unknown })?.data;
+    if (!Array.isArray(vectors) || vectors.length !== texts.length) return null;
+    const normalized = vectors.map((vector) => {
+      if (!Array.isArray(vector) || !vector.length || vector.some((part) => typeof part !== "number" || !Number.isFinite(part))) return null;
+      return vector as number[];
+    });
+    if (normalized.some((vector) => vector === null)) return null;
+    return normalized as number[][];
+  } catch (error) {
+    console.warn("[workers-ai] embedding failed", { model: EMBEDDING_MODEL, error: error instanceof Error ? error.message : String(error) });
+    return null;
+  }
+}
+
 /** Request a bounded, validated result. Null means the caller must take no AI action. */
 export async function runStructuredModel<T>(options: {
   schema: z.ZodType<T>;

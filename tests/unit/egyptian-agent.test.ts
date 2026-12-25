@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDeterministicReply } from "@/server/ai/agent/egyptian-agent";
+import { buildDeterministicReply, generateEgyptianReply, generateEgyptianReplyWithMeta } from "@/server/ai/agent/egyptian-agent";
 import { extractLeadUpdates, searchAvailableListings, verifyCurrencyClaims, verifyListingReferences } from "@/server/ai/tools/listings";
 import { createSeedState } from "@/server/db/seed";
 
@@ -47,5 +47,18 @@ describe("Egyptian Arabic sales agent", () => {
   it("rejects invented currency claims", () => {
     const listing = verifyListingReferences(["listing-104"], state.listings);
     expect(() => verifyCurrencyClaims("السعر ٢٥ ألف جنيه", listing)).toThrow(); expect(() => verifyCurrencyClaims("السعر ٣٢ ألف جنيه", listing)).not.toThrow();
+  });
+});
+
+describe("reply generation meta", () => {
+  it("reports the deterministic fallback when no model runtime is available", async () => {
+    // Test and demo environments have no Workers AI binding: every reply is a fallback.
+    const meta = await generateEgyptianReplyWithMeta({ ...base, text: "عايز شقة للايجار في التجمع ٣ غرف وميزانيتي ٣٥ ألف" });
+    expect(meta.fallback).toBe(true);
+    expect(typeof meta.durationMs).toBe("number");
+    expect(meta.output.listing_ids).toContain("listing-104");
+    // The backwards-compatible wrapper still returns the bare output.
+    const output = await generateEgyptianReply({ ...base, text: "عايز شقة للايجار في التجمع ٣ غرف وميزانيتي ٣٥ ألف" });
+    expect(output.language).toBe("ar-EG");
   });
 });

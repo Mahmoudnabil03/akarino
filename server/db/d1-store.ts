@@ -14,7 +14,7 @@ export type RecordRow = { collection: string; id: string; data: string; updated_
 const ARRAY_COLLECTIONS = [
   "users", "channels", "listings", "contacts", "conversations", "messages", "leads", "drafts",
   "feedback", "appointments", "officeVisits", "calendarConnections", "knowledge", "agentVersions",
-  "evaluations", "imports", "auditLogs", "notifications",
+  "evaluations", "imports", "auditLogs", "notifications", "learningSignals",
 ] as const;
 
 export function buildRecordRows(store: StoreData): RecordRow[] {
@@ -72,6 +72,9 @@ function normalize(store: StoreData): StoreData {
   store.secrets.webhookEvents ||= [];
   store.secrets.unansweredAlerts ||= [];
   store.secrets.capiEvents ||= [];
+  // Optional collections added after the first production deploy; default to empty so old
+  // stored payloads keep working without a migration.
+  store.learningSignals ||= [];
   return store;
 }
 
@@ -187,7 +190,8 @@ export async function transactD1<T>(db: D1Database, mutation: (store: StoreData)
 }
 
 export function publicState(store: StoreData): AppState {
-  const publicState: Partial<StoreData> = { ...store };
+  // Embedding vectors are server-side only; the UI never needs them and the payload stays small.
+  const publicState: Partial<StoreData> = { ...store, knowledge: store.knowledge.map(({ embedding: _embedding, ...entry }) => { void _embedding; return entry; }) };
   delete publicState.secrets;
   return structuredClone(publicState) as AppState;
 }

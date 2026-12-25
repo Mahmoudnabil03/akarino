@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { recordLearningSignal } from "@/server/ai/learning";
 import { requireUser } from "@/server/auth/session";
 import { audit, id, now, requireRecord, transact } from "@/server/db/repository";
 import { actionError, actionOk, type ActionResult } from "./result";
@@ -46,6 +47,10 @@ export async function closeOfficeVisitAction(visitId: string, status: "completed
     await transact(store => {
       const visit = requireRecord(store.officeVisits?.find(item => item.id === visitId), "الزيارة");
       visit.status = status; visit.updatedAt = now();
+      if (status === "completed") {
+        const lead = store.leads.find(item => item.contactId === visit.contactId || (visit.conversationId && item.conversationId === visit.conversationId));
+        if (lead) recordLearningSignal(store, { kind: "office_visit_completed", leadId: lead.id, conversationId: visit.conversationId, value: visit.start, metadata: { visitId: visit.id }, actorId: user.id });
+      }
       audit(store, { actorId: user.id, action: `office_visit.${status}`, entityType: "office_visit", entityId: visit.id, metadata: {} });
     });
     revalidatePath("/calendar"); revalidatePath("/today");
