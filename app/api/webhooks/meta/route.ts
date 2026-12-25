@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { clientIp, isFlooded } from "@/lib/rate-limit";
 import { detectMetaPlatform, metaAppSecretFor, verifyMetaSignature } from "@/server/channels/meta";
 import { normalizeMetaPayload } from "@/server/channels/meta/normalize";
 import { ingestNormalizedIncoming, markWebhookProcessed } from "@/server/conversations/ingest";
@@ -19,7 +20,14 @@ export async function GET(request: NextRequest) {
   return new Response("Verification failed", { status: 403 });
 }
 
+// Generous per-IP flood guard: only abnormal volumes are rejected — Meta's batched
+// deliveries stay far below this — and forged payloads fail the HMAC check anyway.
+const WEBHOOK_FLOOD_LIMIT_PER_10S = 600;
+
 export async function POST(request: NextRequest) {
+  if (isFlooded(`meta-webhook:${clientIp(request.headers)}`, WEBHOOK_FLOOD_LIMIT_PER_10S)) {
+    return NextResponse.json({ error: "Too many webhook deliveries from this source" }, { status: 429 });
+  }
   const raw = await request.text();
   // Determine the platform from the payload (not the URL) so the correct app secret is used,
   // then verify the X-Hub-Signature-256 HMAC over the raw body before trusting any event.

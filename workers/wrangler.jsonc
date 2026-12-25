@@ -24,6 +24,14 @@
         "max_retries": 5,
         "retry_delay": 60,
         "dead_letter_queue": "akarino-webhooks-dlq"
+      },
+      {
+        "queue": "akarino-webhooks-dlq",
+        "type": "worker",
+        "max_batch_size": 10,
+        "max_batch_timeout": 1,
+        "max_retries": 2,
+        "retry_delay": 300
       }
     ]
   },

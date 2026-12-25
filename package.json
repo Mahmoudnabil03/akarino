@@ -23,7 +23,8 @@
     "deploy:jobs": "wrangler deploy -c workers/wrangler.jsonc",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "d1:migrate:local": "wrangler d1 migrations apply akarino-db --local",
-    "d1:migrate:remote": "wrangler d1 migrations apply akarino-db --remote"
+    "d1:migrate:remote": "wrangler d1 migrations apply akarino-db --remote",
+    "db:backup": "node scripts/backup-d1.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "6.1.22",

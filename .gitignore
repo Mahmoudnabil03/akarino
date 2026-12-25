@@ -17,6 +17,7 @@ artifacts/
 .wrangler/
 .dev.vars
 .dev.vars.*
+backups/
 
 # Graphify knowledge graph: commit the graph + analysis + manifest so every
 # session starts with the map; ignore regenerable caches and machine markers.

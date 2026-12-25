@@ -19,7 +19,8 @@
     "META_CAPI_API_VERSION": "v27.0",
     "META_CAPI_LEAD_EVENT_SOURCE": "Akarino",
     "GOOGLE_OAUTH_REDIRECT_URI": "https://akarino.mahmoudnabil03.workers.dev/api/oauth/google/callback",
-    "GOOGLE_CALENDAR_ID": "primary"
+    "GOOGLE_CALENDAR_ID": "primary",
+    "RETENTION_JOB_ENABLED": "true"
   },
   "workers_dev": true,
   "preview_urls": false,

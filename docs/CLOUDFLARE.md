@@ -16,12 +16,16 @@ This application uses Next.js 16 server rendering, Server Actions, route handler
 - Worker configuration: `wrangler.jsonc`
 - OpenNext configuration: `open-next.config.ts`
 
-The health endpoint reports the active persistence backend:
+The health endpoint is a public liveness probe for uptime monitoring — no session required, no
+customer data — and reports the active persistence backend after a direct D1 round-trip:
 
 ```text
 GET /api/health
-{ "status": "ok", "persistence": "cloudflare-d1", ... }
+{ "status": "ok", "persistence": "cloudflare-d1", "databaseOk": true, ... }
 ```
+
+It returns HTTP 503 with `status: "degraded"` when the D1 binding exists but the round-trip fails,
+so monitoring can alert on database breakage instead of only on Worker downtime.
 
 ## Data model and safety
 
@@ -35,10 +39,24 @@ This preserves the current supervised application model. If relational querying,
 
 The application publishes Meta webhook work to the Cloudflare Queue `akarino-webhooks`. A separate Worker, `akarino-production-jobs`, consumes the queue, calls authenticated internal application endpoints, retries failed processing, and sends exhausted messages to `akarino-webhooks-dlq`.
 
+The same jobs Worker also **consumes the dead-letter queue**: when messages arrive there (every retry exhausted), it forwards a summary to the internal `/api/internal/jobs/dlq-alert` endpoint, which creates an admin-visible in-app notification and a `jobs.dead_letter_alert` audit entry — dead letters are never silent. No customer payload is included in the alert, only counts and metadata; inspect Workers logs and the stored webhook event records for details.
+
 The same jobs Worker also runs:
 
-- Every 10 minutes: protected YouTube comment polling.
-- Daily at 03:00 UTC: the retention job, which only runs when `RETENTION_JOB_ENABLED=true`.
+- Every 10 minutes: protected YouTube comment polling, office reminders, and the Meta CAPI outbox.
+- Every 30 minutes: the unanswered-conversation alert job.
+- Hourly: the development-news collector.
+- Daily at 03:00 UTC: the retention job and the knowledge-embedding backfill. Retention is enabled in production (`RETENTION_JOB_ENABLED=true` in `wrangler.jsonc`); it removes customer contacts, conversations, messages, leads, and appointments with no activity for longer than `organization.retentionDays` (730), plus processed webhook events past the same cutoff.
+
+## Backups
+
+- On demand: `npm run db:backup` exports `akarino-db` to `backups/akarino-db-<UTC timestamp>.sql` and keeps the 14 newest local files. `backups/` is gitignored — dumps contain customer data and must never be committed.
+- Scheduled: the `D1 backup` GitHub Action (`.github/workflows/d1-backup.yml`) exports the database daily at 03:40 UTC and uploads it as a 30-day build artifact. It skips itself until the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set (a token with D1 Read/Edit permissions plus the account ID works).
+- Cloudflare also offers dashboard export and D1 time travel; use the scheduled artifact or local dumps as the primary restore source.
+
+## Rate limiting
+
+`/api/webhooks/meta` sits behind a per-IP fixed-window flood guard (`lib/rate-limit.ts`, 600 requests per 10 seconds, fails open). It only rejects abnormal volumes — Meta's batched deliveries stay far below the limit, and forged payloads fail the HMAC signature check regardless. The guard is per-Worker-isolate, so for stronger edge-level protection add a Cloudflare WAF rate-limiting rule for `akarino.mahmoudnabil03.workers.dev/api/*` in the dashboard (exclude `/api/webhooks/meta` from strict limits to avoid throttling Meta's delivery bursts).
 
 Internal endpoints require `INTERNAL_JOBS_SECRET`. The webhook route falls back to the previous in-request processing only when the Queue binding or enqueue fails, so local development still works.
 
@@ -53,8 +71,13 @@ npm run deploy:jobs
 
 The following encrypted Worker secrets were generated and stored through Wrangler; their values are not printed here and must not be committed:
 
-- Main Worker `akarino`: `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, `INTERNAL_JOBS_SECRET`.
+- Main Worker `akarino`: `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, `INTERNAL_JOBS_SECRET`, `META_APP_SECRET`, `META_VERIFY_TOKEN`, `META_CAPI_ACCESS_TOKEN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 - Jobs Worker `akarino-production-jobs`: `INTERNAL_JOBS_SECRET`.
+
+`ADMIN_SETUP_CODE` was deleted after the first production administrator was created, so Google
+sign-in can no longer bootstrap additional admins through a shared code. New members join through
+the `/signup` join-request flow and are approved in Settings → Team. To re-enable code-based
+bootstrap, generate a fresh code and `npx wrangler secret put ADMIN_SETUP_CODE`, then clear it again.
 
 A local backup was written to the ignored file `.env.production.local`. Move these values into the owner's password manager or secret manager, then delete that local backup. Cloudflare cannot display secret values after they are stored, so a lost backup must be handled by rotating the relevant key and reconnecting integrations.
 
@@ -154,7 +177,7 @@ Required only when enabling the corresponding integration:
 - `TOKEN_ENCRYPTION_KEY` (Worker secret; also required for Google OAuth token encryption)
 - `YOUTUBE_POLL_CRON_SECRET` only for non-Cloudflare cron callers; Cloudflare cron uses `INTERNAL_JOBS_SECRET`
 - Detailed Google Cloud setup, scopes, 24-hour reminder behavior, per-agent activation steps, and the YouTube comment-only limitation are in `docs/PRODUCTION.md` section 3.
-- Sentry credentials as applicable
+- Sentry: create a project, then set `SENTRY_DSN` as a Worker secret (the server/edge SDKs read it at runtime) and make `NEXT_PUBLIC_SENTRY_DSN` available at build time (a `.env.production.local` entry for local `npm run deploy` builds, or a Workers Builds variable), then redeploy so the client bundle inlines it. Both hooks redact cookies, headers, and bodies before sending events.
 
 The deployed app falls back to the built-in deterministic agent whenever the Workers AI binding is unavailable. Firebase Auth is implemented and deployed but stays dormant until the Firebase build variables are set; until then the workspace uses demo login. External channel delivery stays disabled until the relevant production credentials and permissions are configured.
 

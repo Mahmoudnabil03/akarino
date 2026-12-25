@@ -82,6 +82,7 @@ npm run preview         # build + Workers preview
 npm run deploy          # deploy the main Worker
 npm run deploy:jobs     # deploy the Queue consumer + cron jobs Worker
 npm run d1:migrate:local / d1:migrate:remote   # D1 schema
+npm run db:backup                             # export production D1 to backups/
 ```
 
 ## Configuration

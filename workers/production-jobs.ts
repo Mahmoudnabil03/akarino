@@ -27,8 +27,23 @@ async function callInternal(path: string, env: Env, body?: unknown): Promise<voi
   }
 }
 
+const DEAD_LETTER_QUEUE = "akarino-webhooks-dlq";
+
 const handler = {
   async queue(batch: MessageBatch<{ recordId: string; eventIds: string[]; provider: string; receivedAt: string }>, env: Env): Promise<void> {
+    // Messages here exhausted every retry on the main queue: alert the admins instead of
+    // reprocessing, then acknowledge so dead letters are not delivered forever.
+    if (batch.queue === DEAD_LETTER_QUEUE) {
+      const messages = batch.messages.map((message) => ({ ...message.body, attempts: message.attempts }));
+      try {
+        await callInternal("/api/internal/jobs/dlq-alert", env, { queue: DEAD_LETTER_QUEUE, count: messages.length, messages });
+        batch.ackAll();
+      } catch (error) {
+        console.error("Dead-letter alert failed; the queue will retry", error);
+        batch.retryAll({ delaySeconds: 300 });
+      }
+      return;
+    }
     for (const message of batch.messages) {
       try {
         await callInternal("/api/internal/webhooks/meta/process", env, message.body);

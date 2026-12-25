@@ -86,7 +86,7 @@ YouTube Data API v3 supports **public comments and public replies** only. It doe
 1. Webhook processing already runs on the `akarino-webhooks` Queue consumer and scheduled jobs (YouTube polling, reminders, CAPI outbox, retention, news, embedding backfill) run from `workers/production-jobs.ts`. Move AI generation, outbound sending, and other heavy flows onto durable queues if production load demands it.
 2. Set per-provider queues/rate limits, bounded exponential backoff, and idempotency keys.
 3. Preserve `uncertain` delivery after timeouts. Reconcile with the provider before retrying.
-4. Add managed rate limiting (for example Upstash), backups, data-retention execution, and dead-letter visibility.
+4. Rate limiting, backups, data-retention execution, and dead-letter visibility are now in place: a per-IP flood guard protects `/api/webhooks/meta` (add a Cloudflare WAF rate-limiting rule for stronger edge protection), `npm run db:backup` plus the scheduled `D1 backup` GitHub Action export the database, `RETENTION_JOB_ENABLED=true` runs the daily retention job, and dead letters raise an admin notification via `/api/internal/jobs/dlq-alert`. Remaining: set `SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN` and configure Sentry alerts (see docs/CLOUDFLARE.md).
 5. Configure Sentry DSNs and alerts; verify no message bodies, tokens, cookies, or unnecessary personal data enter events.
 
 ## 6. Supervised pilot gate
