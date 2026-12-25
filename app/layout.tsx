@@ -1,6 +1,6 @@
 ﻿import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { Alexandria, IBM_Plex_Sans_Arabic } from "next/font/google";
+import { Lexend_Deca, Readex_Pro } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
 import { FirebaseSessionSync } from "@/components/auth/firebase-session-sync";
@@ -8,8 +8,10 @@ import { I18nProvider } from "@/components/i18n/i18n-provider";
 import { getLanguage } from "@/lib/i18n/language";
 import { runWithLanguage } from "@/lib/i18n/server-language";
 
-const alexandria = Alexandria({ subsets: ["arabic", "latin"], variable: "--font-alexandria", display: "swap" });
-const ibmPlex = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "500", "600"], variable: "--font-ibm", display: "swap" });
+// Readex Pro is the Arabic/Latin UI face; Lexend Deca is the HubSpot-style Latin
+// face and falls in seamlessly for English and mixed-script snippets.
+const readex = Readex_Pro({ subsets: ["arabic", "latin"], variable: "--font-readex", display: "swap" });
+const lexend = Lexend_Deca({ subsets: ["latin"], variable: "--font-lexend", display: "swap" });
 
 export async function generateMetadata(): Promise<Metadata> {
   const language = await getLanguage();
@@ -34,7 +36,7 @@ const themeScript = `(function(){try{var t=localStorage.getItem("akarino-theme")
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const language = await getLanguage();
   return runWithLanguage(language, () => (
-    <html lang={language} dir={language === "ar" ? "rtl" : "ltr"} data-theme="dark" suppressHydrationWarning className={`${alexandria.variable} ${ibmPlex.variable}`}>
+    <html lang={language} dir={language === "ar" ? "rtl" : "ltr"} data-theme="dark" suppressHydrationWarning className={`${readex.variable} ${lexend.variable}`}>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
         <FirebaseSessionSync />
