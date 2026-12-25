@@ -193,6 +193,7 @@ export function createSeedState(): StoreData {
       { provider: "all", intent: "INITIAL_QUALIFICATION", enabled: false },
     ] },
     learningSignals: [],
+    newsBookmarks: [],
   };
   return { ...state, secrets: { meta: {}, google: {}, webhookEvents: [] } };
 }

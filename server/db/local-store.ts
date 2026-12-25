@@ -23,6 +23,7 @@ export async function readLocalStore(): Promise<StoreData> {
     parsed.secrets ||= { meta: {}, google: {}, webhookEvents: [] };
     parsed.secrets.meta ||= {}; parsed.secrets.google ||= {}; parsed.secrets.webhookEvents ||= []; parsed.secrets.unansweredAlerts ||= []; parsed.secrets.capiEvents ||= [];
     parsed.learningSignals ||= [];
+    parsed.newsBookmarks ||= [];
     return parsed;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

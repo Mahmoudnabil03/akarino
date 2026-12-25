@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Bell, BrainCircuit, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleAlert,
-  ClipboardCheck, Inbox, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Play, PlugZap, Search, Settings, ShieldCheck, UsersRound, Wrench,
+  ClipboardCheck, Inbox, LayoutDashboard, LogOut, Menu, Newspaper, PanelLeftClose, PanelLeftOpen, Play, PlugZap, Search, Settings, ShieldCheck, UsersRound, Wrench,
 } from "lucide-react";
 import type { AppState, User } from "@/server/db/types";
 import { cn, formatNumber, relativeTime } from "@/lib/utils";
@@ -29,7 +29,7 @@ const mainNav = [
   { href: "/calendar", label: "المعاينات", icon: CalendarDays },
   { href: "/leads", label: "العملاء المحتملون", icon: UsersRound },
 ];
-const intelligenceNav = [{ href: "/ai-studio", label: "تدريب الوكيل", icon: BrainCircuit }, { href: "/analytics", label: "التقارير", icon: ChartNoAxesCombined }];
+const intelligenceNav = [{ href: "/news", label: "الأخبار", icon: Newspaper }, { href: "/ai-studio", label: "تدريب الوكيل", icon: BrainCircuit }, { href: "/analytics", label: "التقارير", icon: ChartNoAxesCombined }];
 
 export function AppShell({ children, state, user }: { children: React.ReactNode; state: AppState; user: User }) {
   const pathname = usePathname();

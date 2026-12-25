@@ -136,6 +136,9 @@ export function scopeState(state: AppState, user: User): AppState {
   // Office visits are per-agent records: without global read, only the assigned agent's visits.
   scoped.officeVisits = globalRead ? scoped.officeVisits : (scoped.officeVisits ?? []).filter((visit) => visit.agentId === user.id);
 
+  // Saved news articles are personal: every user only ever sees their own bookmarks.
+  scoped.newsBookmarks = (scoped.newsBookmarks ?? []).filter((bookmark) => bookmark.userId === user.id);
+
   scoped.notifications = scoped.notifications.filter((item) => canAccessNotification(user, item));
 
   // Audit logs stay admin-only under the server access policy.

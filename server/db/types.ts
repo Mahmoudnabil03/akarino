@@ -451,6 +451,18 @@ export interface AutomationRule {
   enabled: boolean;
 }
 
+// Per-user saved news article. Headline/source/date are snapshotted so a bookmark
+// survives the 30-day article pruning window.
+export interface NewsBookmark {
+  id: string;
+  userId: string;
+  url: string;
+  headline: string;
+  sourceName?: string;
+  publishedAt?: string;
+  createdAt: string;
+}
+
 export interface AppState {
   revision: number;
   organization: Organization;
@@ -475,6 +487,7 @@ export interface AppState {
   automation: { globalEnabled: boolean; rules: AutomationRule[] };
   developmentNews?: import("@/lib/development-news").NewsFeedState;
   learningSignals?: LearningSignal[];
+  newsBookmarks?: NewsBookmark[];
 }
 
 export interface WebhookEventRecord {

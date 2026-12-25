@@ -10,20 +10,40 @@ The lead detail and conversation sidebar request a structured model analysis whe
 
 ## Development news
 
-The jobs Worker runs the collection endpoint at minute zero each hour. The manual refresh button uses the same collector. Articles and refresh timestamps are stored with the application data in D1 or the local store. The collector retains previously collected articles during outages, limits retention to 30 days and displays up to nine stories. Publication dates are required.
+Egyptian real-estate market news for the sales team. Agents get developer launches, deliveries, construction contracts, policy changes and market/offers stories in Arabic and English, with a dedicated **الأخبار** page (`/news`, sidebar → الجودة والتحكم) plus a three-story teaser on Today.
 
-Set `DEVELOPMENT_NEWS_FEEDS` in the application runtime to a JSON object mapping approved publisher IDs to licensed RSS or Atom URLs. Supported IDs are `daily`, `investgate`, `gazette`, `mubasher` and `amwal`. For local development, use the same variable in a local environment file. Configure the application Worker runtime before enabling collection in production. No feed is enabled by default.
+The jobs Worker runs the collection endpoint at minute zero each hour. The manual refresh button on both pages uses the same collector. Articles and refresh timestamps are stored with the application data in D1 or the local store. The collector retains previously collected articles during outages, limits retention to 30 days and stores up to 100 articles. Publication dates are required.
 
-### Source research
+### Default sources (enabled in code)
 
-The shortlist is editorial. Availability and rights should be confirmed with each publisher before enabling collection.
+Collection works with zero configuration. `lib/development-news.ts` ships a default feed registry, verified live on 2026-12-25:
+
+| Source id | Feeds | Notes |
+| --- | --- | --- |
+| `daily` | [Daily News Egypt real-estate category feed](https://dailynewsegypt.com/category/business/real-estate-a-construction-/feed/) | English. Fresh, exactly on-topic: launches, deliveries, contractor contracts, developer campaigns. |
+| `googlenews` | Four Arabic Google News RSS queries (general projects, launches, deliveries, real-estate law; `hl=ar&gl=EG&ceid=EG:ar`) | Aggregates اليوم السابع، الشرق، Masrawy، العربية، أهل مصر، البورصة and more. Each item keeps its real newspaper name from the `<source>` element. |
+
+Set `DEVELOPMENT_NEWS_FEEDS` (application runtime or local env file) to a JSON object mapping source IDs to one URL or an array of URLs to **replace** a source's defaults; an empty value disables a source. Supported IDs: `daily`, `investgate`, `gazette`, `mubasher`, `amwal`, `googlenews`. Sources absent from the env keep their defaults, so a malformed env value can never blank the page.
+
+### What the page does
+
+- **Topic tabs**: الكل · مشروعات جديدة · تسليمات · إنشاءات · سياسات وقوانين · السوق والعروض · المحفوظات. Topic detection is keyword rules over headlines (market stories — offers, prices, instalments — get their own topic).
+- **Filters** (kept in the URL so views are shareable): location and developer dropdowns plus free-text search over headline, excerpt and source. Locations and developers are extracted from headlines with curated Arabic/English matchers (`extractLocation`, `developerRegistry`).
+- **اتجاهات آخر ٧ أيام**: a deterministic trends strip counting the last seven days of articles by location and topic. No AI, no extra storage — derived from the stored articles on every render (`deriveNewsTrends`).
+- **Per-article actions**: read the original, share on WhatsApp (`wa.me` deep link), copy the link, and save. Headlines, excerpts and source names are marked `data-no-translate` so article content is never machine-translated.
+- **Bookmarks** are per-user snapshots (headline, source, date, URL) in the `newsBookmarks` record collection, so they survive the 30-day article pruning. `scopeState` limits every user to their own bookmarks.
+- Gulf-market stories are filtered out unless an Egyptian city appears in the headline (a Saudi developer entering the Egyptian market is kept; a Riyadh-only story is not). Social/video platforms (Facebook, YouTube, X, TikTok…) are blocked as aggregated sources.
+
+### Rights and storage
+
+The collector stores headlines, links, dates, topics, location/developer tags, original short excerpts (≤280 characters, direct feeds only) and templated bilingual summaries. It does **not** store article bodies or images; every card links out to the original. Filtering and similarity matching are conservative rules and can miss relevant stories or merge similar headlines. Summaries describe the detected topic and do not independently verify article facts.
+
+Google News RSS items link through `news.google.com` redirect URLs and Google's feed terms describe non-commercial rendering; this is an internal sales tool showing attribution + links, but confirm before any commercial reuse. Per-publisher terms still need confirmation before widening sources:
 
 | Publisher | Findings |
 | --- | --- |
-| [Daily News Egypt](https://dailynewsegypt.com/terms-of-service/) | [RSS](https://dailynewsegypt.com/feed/) returned HTTP 200 during review. Its terms restrict commercial reuse. Obtain permission first. |
-| [Invest-Gate](https://invest-gate.me/) | [RSS](https://invest-gate.me/feed/) returned HTTP 200. The publisher's magazine reserves editorial rights. Confirm commercial permission. |
-| [Egyptian Gazette](https://egyptian-gazette.com/business/real-estate/) | [RSS](https://egyptian-gazette.com/feed/) returned HTTP 200. Commercial reuse permission was not verified. |
-| [Mubasher](https://english.mubasher.info/news/rss) | The publisher lists RSS feeds. [Egypt news RSS](https://feeds.mubasher.info/en/EGX/news) returned HTTP 200. Its [terms](https://english.mubasher.info/s/Terms) require a permit for commercial use. |
-| [Amwal Al Ghad](https://en.amwalalghad.com/category/c3-real-estate/) | [RSS](https://en.amwalalghad.com/feed/) returned HTTP 200. Commercial reuse permission was not verified. Some articles carry third-party rights notices. |
-
-The collector stores headlines, links, dates, topics and original short topic summaries. It does not store article bodies or images. Filtering and similarity matching are conservative rules and can miss relevant stories or merge similar headlines. Summaries describe the detected topic and do not independently verify article facts.
+| [Daily News Egypt](https://dailynewsegypt.com/terms-of-service/) | Real-estate category RSS verified live (fresh, on-topic). Its terms restrict commercial reuse — headlines/links only, permission recommended. |
+| [Invest-Gate](https://invest-gate.me/) | Dropped from defaults 2026-12-25: feed responds 200 but the newest item is June 2026 and feed bodies carry injected tracking scripts (harmless — only title/link are parsed). Re-enable via env if it revives. |
+| [Egyptian Gazette](https://egyptian-gazette.com/business/real-estate/) | Dropped from defaults 2026-12-25: feed responds 200 but is general news with near-zero real-estate signal. |
+| [Mubasher](https://english.mubasher.info/news/rss) | Registry entry only; feeds not verified this cycle. |
+| [Amwal Al Ghad](https://en.amwalalghad.com/category/c3-real-estate/) | Registry entry only; feeds not verified this cycle. |

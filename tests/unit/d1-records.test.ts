@@ -32,6 +32,21 @@ describe("D1 record storage", () => {
     expect(restored.developmentNews).toEqual(store.developmentNews);
   });
 
+  it("persists news bookmarks as record rows", () => {
+    const store = createSeedState();
+    store.newsBookmarks = [{
+      id: "newsmark-1", userId: store.users[0].id, url: "https://example.com/a",
+      headline: "مشروع جديد في القاهرة الجديدة", sourceName: "اليوم السابع",
+      publishedAt: "2026-12-21T09:00:00.000Z", createdAt: "2026-12-21T09:30:00.000Z",
+    }];
+
+    const rows = buildRecordRows(store);
+    expect(rows.some((row) => row.collection === "newsBookmarks" && row.id === "newsmark-1")).toBe(true);
+
+    const restored = applyRecordRows(createSeedState(), rows);
+    expect(restored.newsBookmarks).toEqual(store.newsBookmarks);
+  });
+
   it("omits development news rows until the feed state exists", () => {
     const store = createSeedState();
     store.developmentNews = undefined;

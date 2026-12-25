@@ -14,7 +14,7 @@ export type RecordRow = { collection: string; id: string; data: string; updated_
 const ARRAY_COLLECTIONS = [
   "users", "channels", "listings", "contacts", "conversations", "messages", "leads", "drafts",
   "feedback", "appointments", "officeVisits", "calendarConnections", "knowledge", "agentVersions",
-  "evaluations", "imports", "auditLogs", "notifications", "learningSignals",
+  "evaluations", "imports", "auditLogs", "notifications", "learningSignals", "newsBookmarks",
 ] as const;
 
 export function buildRecordRows(store: StoreData): RecordRow[] {
@@ -75,6 +75,7 @@ function normalize(store: StoreData): StoreData {
   // Optional collections added after the first production deploy; default to empty so old
   // stored payloads keep working without a migration.
   store.learningSignals ||= [];
+  store.newsBookmarks ||= [];
   return store;
 }
 

@@ -9,7 +9,7 @@ export async function refreshDevelopmentNewsAction(): Promise<ActionResult> {
   try {
     await requireUser();
     const feed = await collectDevelopmentNews();
-    revalidatePath("/today");
+    revalidatePath("/today"); revalidatePath("/news");
     return feed.lastSuccessfulAt && feed.lastSuccessfulAt === feed.lastAttemptAt
       ? actionOk("تم تحديث الأخبار.")
       : { ok: false, message: "تعذر تحديث الأخبار. تحقق من إعدادات المصادر." };
