@@ -1,5 +1,6 @@
+import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const temporaryFile = path.join(process.cwd(), "data", `test-production-${process.pid}.json`);
 
@@ -8,6 +9,7 @@ beforeEach(() => {
   process.env.LOCAL_DATA_FILE = temporaryFile;
   delete process.env.PRODUCTION_ADMIN_EMAIL;
 });
+afterEach(() => { try { fs.rmSync(temporaryFile, { force: true }); } catch { /* best-effort cleanup */ } });
 
 describe("production initialization", () => {
   it("requires an administrator email and creates an empty workspace", async () => {

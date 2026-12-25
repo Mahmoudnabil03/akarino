@@ -1,9 +1,11 @@
+import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const temporaryFile = path.join(process.cwd(), "data", `test-learning-${process.pid}.json`);
 
 beforeEach(() => { vi.resetModules(); process.env.LOCAL_DATA_FILE = temporaryFile; });
+afterEach(() => { try { fs.rmSync(temporaryFile, { force: true }); } catch { /* best-effort cleanup */ } });
 
 describe("learning candidates", () => {
   it("creates one redacted proposed candidate and dedupes per source message", async () => {

@@ -1,10 +1,12 @@
+import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NormalizedIncoming } from "@/server/channels";
 
 const temporaryFile = path.join(process.cwd(), "data", `test-store-${process.pid}.json`);
 
 beforeEach(() => { vi.resetModules(); process.env.LOCAL_DATA_FILE = temporaryFile; });
+afterEach(() => { try { fs.rmSync(temporaryFile, { force: true }); } catch { /* best-effort cleanup */ } });
 
 describe("normalized ingestion", () => {
   it("deduplicates an external event and creates one review path", async () => {

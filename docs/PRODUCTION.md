@@ -2,16 +2,18 @@
 
 The current Cloudflare deployment uses Workers + D1 with **Firebase Authentication** for login. See `docs/CLOUDFLARE.md` for the live Worker, database binding, Firebase setup, migrations, deploy commands, and verification. The Supabase/Postgres steps below (including Supabase Auth) are the alternative managed-hosting path; do not configure both persistence/auth backends for the same environment.
 
-## 1. Managed foundation
+## 1. Managed foundation (current: Cloudflare Workers + D1)
 
-1. Create Supabase and Trigger.dev projects and a Vercel project.
-2. Apply `server/db/migrations/0000_initial.sql` through Supabase migrations. Review it with your database administrator before running it on an existing project.
-3. Replace the single-process JSON pilot repository with the managed Postgres repository implementation/deployment. The Drizzle target model is `server/db/schema/index.ts`. Do not run multi-user production on the local JSON store.
-4. Create demo/development/production environments with separate keys and separate encryption keys.
-5. Configure Supabase Auth email templates, site URL, redirect URLs, MFA for administrators, backups, and retention jobs.
-6. Verify RLS with two different organizations. Test that raw webhook events and encrypted credential tables are inaccessible to browser users.
-7. Configure Supabase Realtime only for the required business tables, not credential/raw-event tables.
-8. Set all variables from `.env.example` in Vercel/Trigger.dev; never expose service-role, database, Meta, Google, AI, or encryption secrets through `NEXT_PUBLIC_`.
+The live deployment is described in `docs/CLOUDFLARE.md`: the app runs on Cloudflare Workers via OpenNext, persists to D1, authenticates with Firebase Auth, and processes webhooks through the `akarino-webhooks` Queue with scheduled jobs in the jobs Worker. Before activating real traffic:
+
+1. Apply the D1 migrations (`npm run d1:migrate:remote`) and confirm `/api/health` reports `persistence: cloudflare-d1`.
+2. Create demo/development/production environments with separate keys and separate `TOKEN_ENCRYPTION_KEY` values.
+3. Configure Firebase Auth (or keep demo login disabled with `DEMO_MODE=false`), backups, and retention jobs (`RETENTION_JOB_ENABLED`).
+4. Set all variables from `.env.example` as Worker vars/secrets; never expose service-role, database, Meta, Google, AI, or encryption secrets through `NEXT_PUBLIC_`.
+
+### Alternative: Supabase/Postgres hosting (optional, not deployed)
+
+The normalized schema (`server/db/schema/index.ts`, `server/db/migrations/0000_initial.sql`) remains available as an alternative managed path. If you choose it: create the Supabase project, apply the migration after database-administrator review, replace the repository implementation with the managed Postgres store, configure Supabase Auth templates/redirects, verify RLS with two organizations, and scope Supabase Realtime to business tables only. Do not run two persistence backends for the same environment.
 
 ## 2. Meta Messenger and Instagram
 
@@ -81,7 +83,7 @@ YouTube Data API v3 supports **public comments and public replies** only. It doe
 
 ## 5. Jobs and reliability
 
-1. Deploy Trigger.dev jobs and move webhook processing, AI generation, outbound sending, token refresh, polling, calendar sync, imports, and evaluations onto durable jobs for production load.
+1. Webhook processing already runs on the `akarino-webhooks` Queue consumer and scheduled jobs (YouTube polling, reminders, CAPI outbox, retention, news, embedding backfill) run from `workers/production-jobs.ts`. Move AI generation, outbound sending, and other heavy flows onto durable queues if production load demands it.
 2. Set per-provider queues/rate limits, bounded exponential backoff, and idempotency keys.
 3. Preserve `uncertain` delivery after timeouts. Reconcile with the provider before retrying.
 4. Add managed rate limiting (for example Upstash), backups, data-retention execution, and dead-letter visibility.
@@ -91,7 +93,7 @@ YouTube Data API v3 supports **public comments and public replies** only. It doe
 
 1. Import real inventory and verify every price, availability, payment plan, and media URL.
 2. Configure organization hours/timezone, sales playbook, approved FAQs/policies, agent assignments, and calendars.
-3. Run all unit/integration/E2E tests and the 11 agent evaluations.
+3. Run all unit/integration/E2E tests, the deterministic agent evaluation suite, and a live-model evaluation (activation requires ≥90% on the live suite when a Workers AI binding is present).
 4. Test rent, sale, no match, Arabic/English, negotiation, payment, public privacy, complaint, prompt injection, human request, stale inventory, stale drafts, and calendar conflicts on real authorized social test accounts.
 5. Track review latency, edit rate, factual errors, failed/duplicate sends, handoffs, conflicts, and completed viewings during the pilot.
 6. Keep automatic sending off. Any later automation requires a separate evaluation, named low-risk channel/intent rules, monitoring, rollback, and a global kill switch.

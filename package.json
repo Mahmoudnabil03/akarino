@@ -26,7 +26,6 @@
     "d1:migrate:remote": "wrangler d1 migrations apply akarino-db --remote"
   },
   "dependencies": {
-    "@ai-sdk/openai": "4.0.134",
     "@fullcalendar/core": "6.1.22",
     "@fullcalendar/daygrid": "6.1.22",
     "@fullcalendar/interaction": "6.1.22",

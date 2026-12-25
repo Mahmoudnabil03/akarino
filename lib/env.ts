@@ -8,8 +8,8 @@ export const env = {
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "",
   supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   databaseUrl: process.env.DATABASE_URL || "",
-  openAiKey: process.env.OPENAI_API_KEY || "",
-  aiModel: process.env.AI_MODEL || "gpt-4.1-mini",
+  // The live reply model runs through the Cloudflare Workers AI binding (server/ai/workers-model.ts),
+  // which reads AI_MODEL from the environment directly; there is no external OpenAI path.
   metaAppId: process.env.META_APP_ID || "",
   metaAppSecret: process.env.META_APP_SECRET || "",
   metaLoginConfigId: process.env.META_LOGIN_CONFIG_ID || "",

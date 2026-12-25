@@ -148,15 +148,15 @@ Required only when enabling the corresponding integration:
 
 - `NEXT_PUBLIC_APP_URL=https://akarino.mahmoudnabil03.workers.dev` (or the final custom domain)
 - Firebase Auth: `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID` (build variables)
-- `OPENAI_API_KEY`, `AI_MODEL`
+- `AI_MODEL` (optional; overrides the default Workers AI reply model). Replies run through the Workers AI binding; no external AI provider key is used.
 - `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (Worker secrets), `GOOGLE_OAUTH_REDIRECT_URI=https://akarino.mahmoudnabil03.workers.dev/api/oauth/google/callback`, optional `GOOGLE_CALENDAR_ID=primary`
 - `TOKEN_ENCRYPTION_KEY` (Worker secret; also required for Google OAuth token encryption)
 - `YOUTUBE_POLL_CRON_SECRET` only for non-Cloudflare cron callers; Cloudflare cron uses `INTERNAL_JOBS_SECRET`
 - Detailed Google Cloud setup, scopes, 24-hour reminder behavior, per-agent activation steps, and the YouTube comment-only limitation are in `docs/PRODUCTION.md` section 3.
-- Sentry/Trigger.dev credentials as applicable
+- Sentry credentials as applicable
 
-The deployed app uses the built-in deterministic agent. Firebase Auth is implemented and deployed but stays dormant until the Firebase build variables are set; until then the workspace uses demo login. External channel delivery stays disabled until the relevant production credentials and permissions are configured.
+The deployed app falls back to the built-in deterministic agent whenever the Workers AI binding is unavailable. Firebase Auth is implemented and deployed but stays dormant until the Firebase build variables are set; until then the workspace uses demo login. External channel delivery stays disabled until the relevant production credentials and permissions are configured.
 
 ## Meta CRM Conversions API
 
