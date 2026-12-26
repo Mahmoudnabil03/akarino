@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { env } from "@/lib/env";
 import { simulatorInputSchema } from "@/lib/validation/schemas";
 import { decryptToken } from "@/lib/encryption/token";
 import { createDraft } from "@/server/conversations/drafts";
@@ -23,6 +24,10 @@ function refresh(): void {
 
 export async function simulateIncomingAction(input: { conversationId?: string; name?: string; text: string; type?: "private" | "comment" }): Promise<ActionResult> {
   try {
+    // The simulator is a development/testing tool. In production (DEMO_MODE=false) it is
+    // hidden from the UI and hard-disabled here so no simulated data can ever enter the
+    // real workspace.
+    if (!env.isDemo) throw new Error("المحاكي متاح فقط في بيئة التطوير التجريبية.");
     const user = await requireUser(["admin"]);
     const values = simulatorInputSchema.parse(input);
     const prepared = await transact((store) => {

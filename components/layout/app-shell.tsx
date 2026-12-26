@@ -31,7 +31,7 @@ const mainNav = [
 ];
 const intelligenceNav = [{ href: "/news", label: "الأخبار", icon: Newspaper }, { href: "/ai-studio", label: "تدريب الوكيل", icon: BrainCircuit }, { href: "/analytics", label: "التقارير", icon: ChartNoAxesCombined }];
 
-export function AppShell({ children, state, user }: { children: React.ReactNode; state: AppState; user: User }) {
+export function AppShell({ children, state, user, isDemo = false }: { children: React.ReactNode; state: AppState; user: User; isDemo?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -137,8 +137,9 @@ export function AppShell({ children, state, user }: { children: React.ReactNode;
         <div className="topbar-spacer" />
         <LanguageSwitch />
         <ThemeToggle />
-        {/* Admin tools: low-prominence home for the demo simulator (moved from page headers). */}
-        {user.role === "admin" && <DropdownMenu.Root>
+        {/* Admin tools: low-prominence home for the demo simulator (development mode only;
+            hidden in production where DEMO_MODE=false). */}
+        {user.role === "admin" && isDemo && <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild><button className="icon-btn" aria-label="أدوات المدير" title="أدوات المدير"><Wrench size={18} /></button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content" align="end" sideOffset={8}>
             <div className="dropdown-label">أدوات المدير</div>

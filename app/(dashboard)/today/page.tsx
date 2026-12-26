@@ -12,6 +12,7 @@ import { getLanguage } from "@/lib/i18n/language";
 import { getOfficeDay, isSameOfficeDay } from "@/lib/office-time";
 import { DevelopmentNews } from "@/components/today/development-news";
 import { localizedInitial } from "@/lib/i18n/translate";
+import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "اليوم" };
@@ -118,7 +119,7 @@ export default async function TodayPage() {
       <section className="surface"><div className="panel-header"><h2>صحة النظام والتكاملات</h2><Link href="/settings?tab=integrations" className="link text-sm">إدارة الاتصالات</Link></div><div className="p-5">
         {failures.length > 0 && <Link href="/review?status=failed" className="mb-3 flex items-center gap-3 border border-danger-line bg-danger-pale p-3 text-danger"><CircleAlert size={18} /><span className="flex-1 text-sm">{`${formatNumber(failures.length)} محاولات إرسال تحتاج تدخلًا`}</span><ArrowLeft size={16} /></Link>}
         {warnings.slice(0, 3).map((channel) => <Link href="/settings?tab=integrations" key={channel.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0"><span className="text-muted"><ChannelIcon provider={channel.provider} size={18} /></span><div className="flex-1"><p className="text-sm font-semibold">{channel.accountName}</p><p className="text-xs text-muted">{channel.detail}</p></div><Badge tone={channel.status === "attention" ? "amber" : "neutral"}>{channel.status === "attention" ? "يحتاج إجراء" : "غير متصل"}</Badge></Link>)}
-        {user.role === "admin" && <div className="mt-3 flex items-center gap-3 rounded-md bg-pale p-3"><Sparkles size={18} className="text-accent" /><p className="flex-1 text-xs text-ink-soft">المحاكي يعمل بكامل الوظائف. الإرسال الحقيقي يتطلب بيانات اعتماد القنوات.</p><Badge tone="green">جاهز</Badge></div>}
+        {user.role === "admin" && env.isDemo && <div className="mt-3 flex items-center gap-3 rounded-md bg-pale p-3"><Sparkles size={18} className="text-accent" /><p className="flex-1 text-xs text-ink-soft">المحاكي يعمل بكامل الوظائف. الإرسال الحقيقي يتطلب بيانات اعتماد القنوات.</p><Badge tone="green">جاهز</Badge></div>}
       </div></section>
     </div>
     <DevelopmentNews feed={state.developmentNews} asOf={now.getTime()} />

@@ -26,6 +26,9 @@ describe("production initialization", () => {
     expect(store.messages).toHaveLength(0);
     expect(store.drafts).toHaveLength(0);
     expect(store.automation.globalEnabled).toBe(false);
+    // Production workspaces are real-channel only: the development simulator must never
+    // appear as a channel after initialization.
+    expect(store.channels.some((channel) => channel.provider === "simulator")).toBe(false);
   });
 
   it("rejects production initialization without an administrator email", async () => {

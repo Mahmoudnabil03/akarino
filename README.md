@@ -9,7 +9,7 @@ Live at **https://akarino.mahmoudnabil03.workers.dev** (Cloudflare Workers + D1)
 ### Unified inbox & simulator
 - Private-message and public-comment workflows share one model across channels, with filters, assignment, internal notes, delivery states (sent / pending / failed / uncertain), and audit history.
 - New customer messages invalidate older pending drafts; the 24-hour reply window and channel capabilities are enforced at approval time.
-- A built-in **simulator** runs the entire receive → draft → review → send loop with no external accounts (Admin only).
+- A built-in **simulator** runs the entire receive → draft → review → send loop with no external accounts (Admin only). It is a development tool: hidden from the UI, filters, and API when `DEMO_MODE=false` (production), and production workspaces never contain a simulator channel.
 
 ### Supervised Egyptian-Arabic AI agent
 - Live replies run through **Cloudflare Workers AI** (Gemma 4, structured JSON via Zod); environments without the binding fall back to a deterministic Arabic rule engine — never to silence.

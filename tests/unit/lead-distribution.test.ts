@@ -22,6 +22,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 describe("lead distribution", () => {
   beforeEach(() => {
     vi.resetModules();
+    delete process.env.DEMO_MODE;
   });
 
   it("creates simulator leads unassigned and leaves only an admin notification", async () => {
@@ -53,6 +54,23 @@ describe("lead distribution", () => {
     const result = await simulateIncomingAction({ name: "عميل جديد", text: "عايز شقة", type: "private" });
 
     expect(result.ok).toBe(false);
+  });
+
+  it("hard-disables the simulator when demo mode is off (production)", async () => {
+    process.env.DEMO_MODE = "false";
+    const state = createSeedState();
+    const admin = state.users.find((user) => user.id === "user-ahmed")!;
+    mocks.requireUser.mockResolvedValue(admin);
+
+    const repository = await import("@/server/db/repository");
+    await repository.resetDemoStore();
+    const { simulateIncomingAction } = await import("@/server/actions/conversations");
+    const before = (await repository.readStore()).conversations.length;
+    const result = await simulateIncomingAction({ name: "عميل جديد", text: "عايز شقة", type: "private" });
+
+    expect(result.ok).toBe(false);
+    const after = (await repository.readStore()).conversations.length;
+    expect(after).toBe(before);
   });
 
   it("allows only admins to assign, reassign, and return leads to the queue", async () => {

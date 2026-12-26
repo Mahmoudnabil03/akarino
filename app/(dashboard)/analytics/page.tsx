@@ -9,6 +9,8 @@ import { runWithLanguage } from "@/lib/i18n/server-language";
 import { getLanguage } from "@/lib/i18n/language";
 import { requireUser } from "@/server/auth/session";
 import { buildAgentReport } from "@/server/analytics/agent-report";
+import { env } from "@/lib/env";
+import type { Provider } from "@/server/db/types";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "التقارير" };
@@ -31,7 +33,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const appointments = state.appointments.filter((item) => new Date(item.createdAt) >= since);
   const failedMessages = state.messages.filter((message) => message.delivery === "failed" && new Date(message.createdAt) >= since);
   const handoffs = drafts.filter((draft) => draft.proposedAction === "HUMAN_HANDOFF" || draft.reasonCodes.length > 0);
-  const channels = (["simulator", "messenger", "instagram", "youtube", "tiktok"] as const).map((provider) => ({ provider, leads: leads.filter((lead) => lead.source === provider).length, qualified: leads.filter((lead) => lead.source === provider && ["qualified", "viewing", "won"].includes(lead.qualification)).length, drafts: drafts.filter((draft) => state.conversations.find((conversation) => conversation.id === draft.conversationId)?.provider === provider).length }));
+  // The simulator is a development tool; production reports cover real channels only.
+  const channelProviders: Provider[] = env.isDemo ? ["simulator", "messenger", "instagram", "youtube", "tiktok"] : ["messenger", "instagram", "youtube", "tiktok"];
+  const channels = channelProviders.map((provider) => ({ provider, leads: leads.filter((lead) => lead.source === provider).length, qualified: leads.filter((lead) => lead.source === provider && ["qualified", "viewing", "won"].includes(lead.qualification)).length, drafts: drafts.filter((draft) => state.conversations.find((conversation) => conversation.id === draft.conversationId)?.provider === provider).length }));
   const maxChannel = Math.max(1, ...channels.map((channel) => channel.leads));
   const reasons = Object.entries(drafts.flatMap((draft) => draft.reasonCodes).reduce<Record<string, number>>((acc, reason) => { acc[reason] = (acc[reason] || 0) + 1; return acc; }, {})).sort((a, b) => b[1] - a[1]);
   const agentReport = user.role === "admin" ? buildAgentReport(state) : [];
